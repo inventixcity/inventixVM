@@ -113,6 +113,82 @@ void execinstr(VM* vm, Program *p) {
     }
 }
 
+void debug_interface(VM *vm) {
+    char buf[128];
+    
+    /* Don't break if we haven't moved and we are just singlestep returning */
+    /* But if called explicitly, we loop until user says continue/step */
+    
+    printf("\n(dbg:%04x)> ", IP(vm));
+    while (fgets(buf, sizeof(buf), stdin)) {
+        /* Strip newline */
+        buf[strcspn(buf, "\n")] = 0;
+        
+        if (strlen(buf) == 0) continue;
+        
+        if (strcmp(buf, "h") == 0 || strcmp(buf, "help") == 0) {
+            printf("Commands:\n");
+            printf("  s, step       - Single step\n");
+            printf("  c, continue   - Continue execution\n");
+            printf("  r, regs       - Dump registers\n");
+            printf("  m, mem <addr> - Dump 16 bytes at addr\n");
+            printf("  b, break <addr> - Set breakpoint\n");
+            printf("  l, list       - List breakpoints\n");
+            printf("  q, quit       - Exit VM\n");
+        }
+        else if (strcmp(buf, "s") == 0 || strcmp(buf, "step") == 0) {
+            /* Return to execute ONE instruction */
+            vm->debug_mode = true; /* Ensure we break again */
+            return;
+        }
+        else if (strcmp(buf, "c") == 0 || strcmp(buf, "continue") == 0) {
+            /* Turn off immediate debug stop, wait for BP */
+            vm->debug_mode = false;
+            return;
+        }
+        else if (strcmp(buf, "r") == 0 || strcmp(buf, "regs") == 0) {
+            printf("AX: %04x  BX: %04x  CX: %04x  DX: %04x\n", AX(vm), BX(vm), CX(vm), DX(vm));
+            printf("SP: %04x  IP: %04x  FLAGS: %04x\n", SP(vm), IP(vm), FLAGS(vm));
+        }
+        else if (strncmp(buf, "m ", 2) == 0 || strncmp(buf, "mem ", 4) == 0) {
+            char *arg = strchr(buf, ' ');
+            if (arg) {
+                int addr = strtol(arg, NULL, 16);
+                printf("Mem %04x: ", addr);
+                for(int i=0; i<16; i++) {
+                    printf("%02x ", (uint8_t)vm->m[(uint16_t)(addr+i)]);
+                }
+                printf("\n");
+            }
+        }
+        else if (strncmp(buf, "b ", 2) == 0 || strncmp(buf, "break ", 6) == 0) {
+            char *arg = strchr(buf, ' ');
+            if (arg) {
+                int addr = strtol(arg, NULL, 16);
+                if (vm->bp_count < 16) {
+                    vm->breakpoints[vm->bp_count++] = (uint16_t)addr;
+                    printf("Breakpoint %d set at %04x\n", vm->bp_count, addr);
+                } else {
+                    printf("Too many breakpoints.\n");
+                }
+            }
+        }
+        else if (strcmp(buf, "l") == 0 || strcmp(buf, "list") == 0) {
+            for(int i=0; i<vm->bp_count; i++) {
+                printf("BP %d: %04x\n", i+1, vm->breakpoints[i]);
+            }
+        }
+        else if (strcmp(buf, "q") == 0 || strcmp(buf, "quit") == 0) {
+            exit(0);
+        }
+        else {
+            printf("Unknown command. Type 'help'.\n");
+        }
+        
+        printf("(dbg:%04x)> ", IP(vm));
+    }
+}
+
 void execute(VM *vm) {
     Program *pp;
     int size;
@@ -121,6 +197,20 @@ void execute(VM *vm) {
 
     while(1) {
         if ((uint8_t*)pp >= (uint8_t*)vm->m + 0xffff) error(vm, ErrSegv);
+        
+        /* Debug Check */
+        if (vm->debug_mode) {
+            debug_interface(vm);
+        } else {
+            /* Check Breakpoints */
+            for (int i=0; i<vm->bp_count; i++) {
+                if (IP(vm) == vm->breakpoints[i]) {
+                    printf("[Breakpoint hit at %04x]\n", IP(vm));
+                    debug_interface(vm);
+                    break;
+                }
+            }
+        }
         
         size = map((Opcode)*pp);
         if (size == 0) error(vm, ErrInstr); 
@@ -135,6 +225,10 @@ void execute(VM *vm) {
         } else {
              pp += size;
         }
+        
+        /* If we single stepped (debug_mode was set to true inside debug_interface), 
+           it remains true so we hit debug_interface next loop. 
+           If we continued (debug_mode set false), we only stop at breakpoints. */
     }
 }
 

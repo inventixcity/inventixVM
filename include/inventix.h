@@ -158,12 +158,16 @@ struct s_vm {
     CPU c;
     Memory m;
     int16 b; /* break/boundary line */
+    bool debug_mode;
+    uint16_t breakpoints[16];
+    int bp_count;
 };
 typedef struct s_vm VM;
 
 /* Function Prototypes */
 VM *virtualmachine(void);
 void execute(VM *vm);
+void debug_interface(VM *vm);
 int8 map(Opcode o);
 Program *i(Instruction *instr);
 Instruction *i0(Opcode op);

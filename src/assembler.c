@@ -228,8 +228,6 @@ int assemble(VM *vm, const char *source, uint16_t start_addr) {
 
                      /* Default: MOV AX, Imm (0x08) */
                      op = (Opcode)0x08; 
-                     int16_t val1 = 0;
-                     int16_t val2 = 0;
                      
                      if (strcasecmp(arg1_str, "AX") == 0) {
                          if (arg2_is_bracket) op = (Opcode)0x1E; /* MOV AX, [Addr] */
