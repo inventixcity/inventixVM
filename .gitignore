@@ -1,0 +1,12 @@
+# Binaries
+*.o
+*.exe
+inventix
+
+# OS generated
+.DS_Store
+Thumbs.db
+
+# IDES
+.vscode/
+.idea/
