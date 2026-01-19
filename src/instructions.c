@@ -1,4 +1,5 @@
 #include "../include/inventix.h"
+#include "../include/mmu.h"
 
 void __push(VM *vm, Args a1) {
     int16 val = 0;
@@ -13,13 +14,13 @@ void __push(VM *vm, Args a1) {
     }
     
     SP(vm) -= 2;
-    *(int16*)(vm->m + SP(vm)) = val;
+    mmu_write16(vm, SP(vm), val);
 }
 
 void __pop(VM *vm, Args a1) {
     if (SP(vm) > 0xfffd) error(vm, ErrInstr); // underflow
     
-    int16 val = *(int16*)(vm->m + SP(vm));
+    int16 val = mmu_read16(vm, SP(vm));
     SP(vm) += 2;
 
     switch (a1) {
@@ -38,9 +39,11 @@ void __mov(VM *vm, Opcode opcode, Args a1) {
         case mov_cx: CX(vm) = a1; break;
         case mov_dx: DX(vm) = a1; break;
         case mov_sp: SP(vm) = a1; break;
-        case mov_m_ax: *(int16*)(vm->m + (uint16_t)a1) = AX(vm); break;
-        case mov_m_bx: *(int16*)(vm->m + (uint16_t)a1) = BX(vm); break;
-        case mov_m_dx: *(int16*)(vm->m + (uint16_t)a1) = DX(vm); break;
+        case mov_m_ax: 
+            mmu_write16(vm, (uint16_t)a1, AX(vm)); 
+            break;
+        case mov_m_bx: mmu_write16(vm, (uint16_t)a1, BX(vm)); break;
+        case mov_m_dx: mmu_write16(vm, (uint16_t)a1, DX(vm)); break;
         
         /* Indirect Stores: MOV [Reg], AX */
         /* We need new opcodes or reuse. Let's define:
@@ -48,17 +51,34 @@ void __mov(VM *vm, Opcode opcode, Args a1) {
            0x1D: MOV [BX], AL (Byte)
         */
         case 0x1C: 
-            *(int16*)(vm->m + BX(vm)) = AX(vm); 
+            mmu_write16(vm, BX(vm), AX(vm)); 
             break;
         case 0x1D:
-            *(uint8_t*)(vm->m + BX(vm)) = (uint8_t)(AX(vm) & 0xFF);
+            mmu_write8(vm, BX(vm), (uint8_t)(AX(vm) & 0xFF));
             break;
 
         case mov_ax_m:
-            AX(vm) = *(int16*)(vm->m + (uint16_t)a1);
+            AX(vm) = mmu_read16(vm, (uint16_t)a1);
             break;
         case mov_al_m:
-            AX(vm) = (AX(vm) & 0xFF00) | (*(uint8_t*)(vm->m + (uint16_t)a1));
+            AX(vm) = (AX(vm) & 0xFF00) | mmu_read8(vm, (uint16_t)a1);
+            break;
+            
+        case mov_ax_bx_disp:
+            /* MOV AX, [BX + a1] */
+            AX(vm) = mmu_read16(vm, (uint16_t)(BX(vm) + a1));
+            break;
+        case mov_ax_sp_disp:
+            /* MOV AX, [SP + a1] */
+            AX(vm) = mmu_read16(vm, (uint16_t)(SP(vm) + a1));
+            break;
+        case mov_bx_disp_ax:
+            /* MOV [BX + a1], AX */
+            mmu_write16(vm, (uint16_t)(BX(vm) + a1), AX(vm));
+            break;
+        case mov_sp_disp_ax:
+            /* MOV [SP + a1], AX */
+            mmu_write16(vm, (uint16_t)(SP(vm) + a1), AX(vm));
             break;
             
         default: error(vm, ErrInstr); break;
@@ -75,6 +95,8 @@ void __math(VM *vm, Opcode op, Args a1) {
         case or_op:  AX(vm) |= a1; break;
         case xor_op: AX(vm) ^= a1; break;
         case not_op: AX(vm) = ~AX(vm); break;
+        case shl: AX(vm) <<= a1; break;
+        case shr: AX(vm) >>= a1; break;
         default: break;
     }
     
@@ -111,7 +133,7 @@ void __jmp(VM *vm, Opcode op, Args a1) {
 
 void __ret(VM *vm) {
     if (SP(vm) > 0xfffd) error(vm, ErrInstr); 
-    int16 val = *(int16*)(vm->m + SP(vm));
+    int16 val = mmu_read16(vm, SP(vm));
     SP(vm) += 2;
     IP(vm) = val;
 }

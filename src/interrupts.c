@@ -1,13 +1,32 @@
 #include "../include/inventix.h"
+#include "../include/mmu.h"
 
 /* Interrupts */
 void __int(VM *vm, Args a1) {
     /* a1 is interrupt number */
     switch(a1) {
         case 0x10: /* Video Services */
-            if ((AX(vm) >> 8) == 0x0E) { /* AH = 0x0E: Teletype output */
-                putchar((char)(AX(vm) & 0xFF));
-                fflush(stdout);
+            {
+                uint8_t ah = (AX(vm) >> 8);
+                uint8_t al = (AX(vm) & 0xFF);
+                
+                if (ah == 0x0E) { /* AH = 0x0E: Teletype output */
+                    putchar((char)al);
+                    fflush(stdout);
+                }
+                else if (ah == 0x00) { /* AH = 0x00: Set Video Mode */
+                    if (al == 0x13) { /* Mode 13h: 320x200 (Mapped to 64x64 scaled for now) */
+                        /* Example: Initialize 64x64 window scaled 4x */
+                        if (!vm->gpu.enabled) {
+                            gpu_init(vm, 64, 64, 8);
+                        }
+                    } 
+                    else if (al == 0x03) { /* Text Mode (Close Graphics) */
+                        if (vm->gpu.enabled) {
+                            gpu_close(vm);
+                        }
+                    }
+                }
             }
             break;
             
@@ -31,18 +50,59 @@ void __int(VM *vm, Args a1) {
             break;
 
         case 0x21: /* DOS Services */
-            if ((AX(vm) >> 8) == 0x09) { /* AH = 0x09: Print string 0-terminated at DX */
-                uint16_t addr = DX(vm);
-                char c;
-                /* Changed to 0-termination for C-style strings used in shell */
-                while ((c = (char)vm->m[addr++]) != 0) {
-                    if (c == '$') continue; /* Optional: Ignor '$' if we want to support legacy mixed? No, strictly 0 now. */
-                    putchar(c);
+            {
+                uint8_t ah = (AX(vm) >> 8);
+                uint8_t al = (AX(vm) & 0xFF);
+                
+                if (ah == 0x09) { /* AH = 0x09: Print string 0-terminated at DX */
+                    uint16_t addr = DX(vm);
+                    char c;
+                    while ((c = (char)mmu_read8(vm, addr++)) != 0) {
+                        putchar(c);
+                    }
+                    fflush(stdout);
+                } 
+                else if (ah == 0x4C) { /* AH = 0x4C: Exit with AL */
+                    printf("\nProgram exited with code %d\n", al);
+                    gpu_close(vm); /* Ensure window closed */
+                    exit(al);
                 }
-                fflush(stdout);
-            } else if ((AX(vm) >> 8) == 0x4C) { /* AH = 0x4C: Exit with AL */
-                printf("\nProgram exited with code %d\n", AX(vm) & 0xFF);
-                exit(AX(vm) & 0xFF);
+                /* --- VFS Calls --- */
+                else if (ah == 0x3D) { /* Open File. DS:DX=Filename (ASCIIZ), AL=Mode */
+                    /* Mode: 0=Read, 1=Write, 2=RW */
+                    char fname[256];
+                    uint16_t ptr = DX(vm);
+                    int i = 0;
+                    while(i < 255) {
+                        char c = (char)mmu_read8(vm, ptr++);
+                        fname[i++] = c;
+                        if (c == 0) break;
+                    }
+                    fname[i] = 0;
+
+                    int16_t handle = vfs_open(vm, fname, al);
+                    
+                    if (handle < 0) {
+                        SET_FLAG(vm, FLAG_E); /* Error flag? Standard DOS sets Carry Flag. We use E for now. */
+                        /* Actually DOS returns error in AX. User should check AX. */
+                        AX(vm) = (uint16_t)(-handle); /* Error code */
+                    } else {
+                        CLR_FLAG(vm, FLAG_E);
+                        AX(vm) = (uint16_t)handle;
+                    }
+                }
+                else if (ah == 0x3E) { /* Close File. BX=Handle */
+                    vfs_close(vm, (int16_t)BX(vm));
+                    /* No return */
+                }
+                else if (ah == 0x3F) { /* Read File. BX=Handle, CX=Count, DX=Buffer */
+                    int16_t bytes = vfs_read(vm, (int16_t)BX(vm), DX(vm), CX(vm));
+                    AX(vm) = bytes;
+                }
+                else if (ah == 0x40) { /* Write File. BX=Handle, CX=Count, DX=Buffer */
+                    int16_t bytes = vfs_write(vm, (int16_t)BX(vm), DX(vm), CX(vm));
+                    AX(vm) = bytes;
+                }
             }
             break;
             
@@ -54,7 +114,16 @@ void __int(VM *vm, Args a1) {
                Better: Assemble source at DX to address specified in CX.
             */
             {
-                char *src = (char*)&vm->m[DX(vm)];
+                char src[4096];
+                uint16_t ptr = DX(vm);
+                int i = 0;
+                while(i < 4095) {
+                    char c = (char)mmu_read8(vm, ptr++);
+                    src[i++] = c;
+                    if (c == 0) break;
+                }
+                src[i] = 0;
+
                 uint16_t target = CX(vm);
                 /* Call assembler */
                 /* Returns number of bytes written */

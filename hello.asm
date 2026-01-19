@@ -1,4 +1,4 @@
-; Hello World in Inventix Assembly
+; Hello World test
 
 ; H
 MOV AX, 0x0E48 

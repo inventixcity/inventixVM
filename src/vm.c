@@ -1,30 +1,34 @@
 #include "../include/inventix.h"
+#include "../include/jit.h"
+#include "../include/mmu.h"
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <time.h>
+#endif
 
 /* Opcode Map */
 static IM instrmap[] = {
-    { nop, 1 },
-    { hlt, 1 },
-    { add, 3 }, { sub, 3 }, { mul, 3 }, { div_op, 3 },
-    { and_op, 3 }, { or_op, 3 }, { xor_op, 3 }, { not_op, 1 },
-    { mov, 3 },
-       {0x09,3},{0x0a,3},{0x0b,3},{0x0c,3},
-       {0x0d,3},{0x0e,3},{0x0f,3},
-       {0x1C, 1}, {0x1D, 1}, /* Indirect Stores. 0x1C uses AX (arg implicit) */
-       /* Wait, 0x1C is MOV [BX], AX. No args. Opcode is 1 byte? */
-       /* Instructions.c checks __mov(vm, 0x1C, a1). */
-       /* __mov uses BX(vm). Does it use a1? No. */
-       /* So size of 0x1C should be 1? */
-       /* Assembler handles STBA (0x1D) as size 1. */
-       /* Assembler logic for MOV logic doesn't support 0x1C yet? */
-       /* But I added 0x1E (Load) which takes Addr (arg1). Size 3. */
-       {0x1E, 3}, {0x1F, 3}, /* Load AX/AL from [Addr] */
+    { nop, 1, "NOP" },
+    { hlt, 1, "HLT" },
+    { add, 3, "ADD" }, { sub, 3, "SUB" }, { mul, 3, "MUL" }, { div_op, 3, "DIV" },
+    { and_op, 3, "AND" }, { or_op, 3, "OR" }, { xor_op, 3, "XOR" }, { not_op, 1, "NOT" },
+    { mov, 3, "MOV" },
+       {0x09,3,"MOV"},{0x0a,3,"MOV"},{0x0b,3,"MOV"},{0x0c,3,"MOV"},
+       {0x0d,3,"MOV"},{0x0e,3,"MOV"},{0x0f,3,"MOV"},
+       {0x1C, 1, "MOV_BA"}, {0x1D, 1, "STBA"}, 
+       {0x1E, 3, "MOV"}, {0x1F, 3, "MOV"},
        
-    { ste, 1 }, { stg, 1 }, { stl, 1 }, { sth, 1 },
-    { cle, 1 }, { clg, 1 }, { cll, 1 }, { clh, 1 },
-    { push, 3 }, { pop, 3 },
-    { cmp, 3 }, { jmp, 3 }, { je, 3 }, { jne, 3 }, { jg, 3 }, { jl, 3 },
-    { call, 3 }, { ret, 1 },
-    { int_op, 3 } 
+    { ste, 1, "STE" }, { stg, 1, "STG" }, { stl, 1, "STL" }, { sth, 1, "STH" },
+    { cle, 1, "CLE" }, { clg, 1, "CLG" }, { cll, 1, "CLL" }, { clh, 1, "CLH" },
+    { push, 3, "PUSH" }, { pop, 3, "POP" },
+    { cmp, 3, "CMP" }, { jmp, 3, "JMP" }, { je, 3, "JE" }, { jne, 3, "JNE" }, { jg, 3, "JG" }, { jl, 3, "JL" },
+    { call, 3, "CALL" }, { ret, 1, "RET" },
+    { int_op, 3, "INT" },
+
+    { shl, 3, "SHL" }, { shr, 3, "SHR" },
+    { mov_ax_bx_disp, 3, "MOV" }, { mov_ax_sp_disp, 3, "MOV" }, /* 3 bytes: Op + Imm16 Displ */
+    { mov_bx_disp_ax, 3, "MOV" }, { mov_sp_disp_ax, 3, "MOV" }
 };
 #define IMs (sizeof(instrmap) / sizeof(struct s_instrmap))
 
@@ -35,6 +39,15 @@ int8 map(Opcode o) {
         if (p->o == o) return p->s;
     }
     return 0;
+}
+
+const char* get_mnemonic(Opcode o) {
+    IM *p;
+    for (size_t i = 0; i < IMs; i++) {
+        p = &instrmap[i];
+        if (p->o == o) return p->mn;
+    }
+    return "???";
 }
 
 void error(VM* vm, Errorcode e) {
@@ -48,6 +61,10 @@ void error(VM* vm, Errorcode e) {
             break;
         case SysHlt:
             fprintf(stderr, "System halted.\n");
+            if (vm->shell_mode) {
+                vm->halted = true;
+                return; /* Return to execute loop, which will break */
+            }
             exitcode = 0;
             break;
         case ErrMem:
@@ -58,16 +75,22 @@ void error(VM* vm, Errorcode e) {
     exit(exitcode);
 }
 
-void execinstr(VM* vm, Program *p) {
+void execinstr_op(VM *vm, uint8_t opcode) {
+    Opcode op = (Opcode)opcode;
+    int size = map(op);
     Args a1 = 0;
-    int size = map((Opcode)*p);
-
+    
+    /* Pre-fetch operands using MMU */
+    /* Accessing arguments. Note: IP has already been incremented by 'size'. */
+    /* So arguments are at IP - size + 1, etc. */
+    uint16_t pc = IP(vm) - size; 
+    
     if (size >= 3) {
-        a1 = (int16)(((uint8_t)p[2] << 8) | (uint8_t)p[1]);
+        /* Fetch 16-bit arg at PC+1 */
+        a1 = (Args)mmu_read16(vm, pc + 1);
     }
-
-    Opcode op = (Opcode)*p;
-
+    
+    /* Dispatch */
     switch (op) {
         case nop: break;
         case hlt: error(vm, SysHlt); break;
@@ -77,7 +100,15 @@ void execinstr(VM* vm, Program *p) {
         case mov_ind_bx_al:
         case mov_ax_m:
         case mov_al_m:
+        case mov_ax_bx_disp:
+        case mov_ax_sp_disp:
+        case mov_bx_disp_ax:
+        case mov_sp_disp_ax:
             __mov(vm, op, a1);
+            break;
+        case shl:
+        case shr:
+            __math(vm, op, a1);
             break;
         case ste: SET_FLAG(vm, FLAG_E); break;
         case cle: CLR_FLAG(vm, FLAG_E); break;
@@ -112,124 +143,149 @@ void execinstr(VM* vm, Program *p) {
         default: break;
     }
 }
-
-void debug_interface(VM *vm) {
-    char buf[128];
-    
-    /* Don't break if we haven't moved and we are just singlestep returning */
-    /* But if called explicitly, we loop until user says continue/step */
-    
-    printf("\n(dbg:%04x)> ", IP(vm));
-    while (fgets(buf, sizeof(buf), stdin)) {
-        /* Strip newline */
-        buf[strcspn(buf, "\n")] = 0;
-        
-        if (strlen(buf) == 0) continue;
-        
-        if (strcmp(buf, "h") == 0 || strcmp(buf, "help") == 0) {
-            printf("Commands:\n");
-            printf("  s, step       - Single step\n");
-            printf("  c, continue   - Continue execution\n");
-            printf("  r, regs       - Dump registers\n");
-            printf("  m, mem <addr> - Dump 16 bytes at addr\n");
-            printf("  b, break <addr> - Set breakpoint\n");
-            printf("  l, list       - List breakpoints\n");
-            printf("  q, quit       - Exit VM\n");
-        }
-        else if (strcmp(buf, "s") == 0 || strcmp(buf, "step") == 0) {
-            /* Return to execute ONE instruction */
-            vm->debug_mode = true; /* Ensure we break again */
-            return;
-        }
-        else if (strcmp(buf, "c") == 0 || strcmp(buf, "continue") == 0) {
-            /* Turn off immediate debug stop, wait for BP */
-            vm->debug_mode = false;
-            return;
-        }
-        else if (strcmp(buf, "r") == 0 || strcmp(buf, "regs") == 0) {
-            printf("AX: %04x  BX: %04x  CX: %04x  DX: %04x\n", AX(vm), BX(vm), CX(vm), DX(vm));
-            printf("SP: %04x  IP: %04x  FLAGS: %04x\n", SP(vm), IP(vm), FLAGS(vm));
-        }
-        else if (strncmp(buf, "m ", 2) == 0 || strncmp(buf, "mem ", 4) == 0) {
-            char *arg = strchr(buf, ' ');
-            if (arg) {
-                int addr = strtol(arg, NULL, 16);
-                printf("Mem %04x: ", addr);
-                for(int i=0; i<16; i++) {
-                    printf("%02x ", (uint8_t)vm->m[(uint16_t)(addr+i)]);
-                }
-                printf("\n");
-            }
-        }
-        else if (strncmp(buf, "b ", 2) == 0 || strncmp(buf, "break ", 6) == 0) {
-            char *arg = strchr(buf, ' ');
-            if (arg) {
-                int addr = strtol(arg, NULL, 16);
-                if (vm->bp_count < 16) {
-                    vm->breakpoints[vm->bp_count++] = (uint16_t)addr;
-                    printf("Breakpoint %d set at %04x\n", vm->bp_count, addr);
-                } else {
-                    printf("Too many breakpoints.\n");
-                }
-            }
-        }
-        else if (strcmp(buf, "l") == 0 || strcmp(buf, "list") == 0) {
-            for(int i=0; i<vm->bp_count; i++) {
-                printf("BP %d: %04x\n", i+1, vm->breakpoints[i]);
-            }
-        }
-        else if (strcmp(buf, "q") == 0 || strcmp(buf, "quit") == 0) {
-            exit(0);
-        }
-        else {
-            printf("Unknown command. Type 'help'.\n");
-        }
-        
-        printf("(dbg:%04x)> ", IP(vm));
-    }
-}
-
+/* VM Memory Access Wrappers */
+#define MEM_R8(vm, addr) mmu_read8(vm, addr)
+#define MEM_W8(vm, addr, val) mmu_write8(vm, addr, val)
+/* For direct pointer access (DANGEROUS with paging, used for instruction fetch buffer) 
+   We should read opcode byte by byte or block read. 
+   Interpreter optimization: If Paging Disabled, we can use pointer. 
+   If Paging Enabled, instruction fetch must be translated.
+*/
+ 
 void execute(VM *vm) {
-    Program *pp;
+    /* Program *pp; Removed - can't use pointer to linear memory anymore */
+    uint8_t opcode;
     int size;
     
-    pp = (Program *)&vm->m[IP(vm)];
+    vm->halted = false; /* Reset halt state */
 
-    while(1) {
-        if ((uint8_t*)pp >= (uint8_t*)vm->m + 0xffff) error(vm, ErrSegv);
+    if (vm->jit_enabled) printf("JIT Engine Active.\n");
+
+restart_execution:
+    /* JIT currently disabled until updated for MMU */
+    if (vm->jit_enabled && !vm->mmu.enabled) {
+        while(!vm->halted) {
+             /* JIT Dispatch Loop */
+             if (vm->jit_ctx) {
+                 JITContext *ctx = (JITContext*)vm->jit_ctx;
+                 /* Optimize check: Only compile if not in cache map or block not exists */
+                 
+                 /* Quick lookup - maybe unsafe if map is simple array.
+                    ctx->cache is jit_func[65536]. */
+                 jit_func f = ctx->cache[IP(vm)];
+
+                 if (!f) {
+                     f = jit_compile(vm, IP(vm));
+                 }
+                 
+                 if (f) {
+                     /* Execute JIT Block */
+                     f(vm);
+                     
+                     /* JIT block returns. It might have halted or requested fallback. */
+                     if (vm->halted) {
+                         break;
+                     }
+                     if (IP(vm) >= 0x10000) { error(vm, ErrSegv); break; }
+                 } else {
+                     /* JIT Compilation Failed (Instruction not supported), use interpreter for one step */
+                     goto interpret_step;
+                 }
+             } else {
+                 goto interpret;
+             }
+             
+             /* Poll Interupts / Timer every N loops? */
+              {
+                 uint32_t now = GetTickCount();
+                 if (now - vm->last_tick >= 16) { 
+                     vm->last_tick = now;
+                     mmu_write16(vm, 0x0040, mmu_read16(vm, 0x0040) + 1);
+                     if (vm->gpu.enabled) gpu_update(vm);
+                     if (_kbhit()) { mmu_write8(vm, 0x0060, (uint8_t)_getch()); } 
+                     else { mmu_write8(vm, 0x0060, 0); }
+                 }
+            }
+        }
+        return;
+    }
+
+interpret_step:
+        /* Check JIT Fallback Entry */
+        opcode = MEM_R8(vm, IP(vm));
+        size = map((Opcode)opcode);
+
+interpret:
+    /* Loop uses manual fetch */
+    while(!vm->halted) {
+        opcode = MEM_R8(vm, IP(vm));
+        size = map((Opcode)opcode);
         
         /* Debug Check */
         if (vm->debug_mode) {
-            debug_interface(vm);
+            debugger_attach(vm);
         } else {
             /* Check Breakpoints */
             for (int i=0; i<vm->bp_count; i++) {
                 if (IP(vm) == vm->breakpoints[i]) {
                     printf("[Breakpoint hit at %04x]\n", IP(vm));
-                    debug_interface(vm);
+                    debugger_attach(vm);
                     break;
                 }
             }
         }
         
-        size = map((Opcode)*pp);
-        if (size == 0) error(vm, ErrInstr); 
+        /* Redundant sizing, but safe */
+        if (size == 0) { error(vm, ErrInstr); break; }
 
         IP(vm) += size;
-        int16 old_ip = IP(vm) - size; 
         
-        execinstr(vm, pp);
+        /* Need to fetch args manually since we don't have linear memory pointer 'pp' */
+        /* But 'execinstr_op' (not yet implemented) needs to know operands. */
+        /* Let's implement fetch_args logic here or inside execinstr_op */
+         
+        execinstr_op(vm, opcode);
         
-        if (IP(vm) != old_ip + size) {
-             pp = (Program*)&vm->m[IP(vm)];
-        } else {
-             pp += size;
+        /* 
+           Since instruction handlers modify IP (JMP, RET), we simply continue. 
+           We don't need to manually update 'pp' pointer because we fetch by IP every loop. 
+        */
+
+        /* --- Hardware Timer (60Hz Sync Limit & Memory Update) --- */
+        {
+             uint32_t now = GetTickCount();
+             if (now - vm->last_tick >= 16) { /* ~60Hz */
+                 vm->last_tick = now;
+                 mmu_write16(vm, 0x0040, mmu_read16(vm, 0x0040) + 1); /* Increment Timer at 0x0040 */
+                 
+                 /* Update GPU Frame if enabled */
+                 if (vm->gpu.enabled) gpu_update(vm);
+                 
+                 /* --- Memory Mapped Input --- */
+                 if (_kbhit()) {
+                     int ch = _getch();
+                     mmu_write8(vm, 0x0060, (uint8_t)ch);
+                 } else {
+                     mmu_write8(vm, 0x0060, 0);
+                 }
+             }
         }
         
-        /* If we single stepped (debug_mode was set to true inside debug_interface), 
-           it remains true so we hit debug_interface next loop. 
-           If we continued (debug_mode set false), we only stop at breakpoints. */
+        if (vm->jit_enabled && !vm->debug_mode) {
+             goto restart_execution;
+        }
     }
+}
+
+
+/* Initialize subsystem pointers if needed */
+void __vm_init_subsystems(VM* vm) {
+    vfs_init(vm);
+    mmu_init(vm); /* Init MMU */
+    /* GPU init is deferred until mode set or explicit enable */
+    vm->gpu.enabled = false;
+    
+    vm->last_tick = GetTickCount(); /* Windows specific implementation */
 }
 
 VM *virtualmachine() {
@@ -240,5 +296,9 @@ VM *virtualmachine() {
     }
     iv_zero(p, sizeof(VM));
     p->c.r.sp = 0xfffe; 
+    
+    /* Initialize subsystems */
+    __vm_init_subsystems(p);
+
     return p;
 }

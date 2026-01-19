@@ -17,10 +17,10 @@
 #ifdef _WIN32
 #include <conio.h>
 #else
-/* Linux compat helpers would go here */
+/* Linux compat helpers */
 #endif
 
-/* Replacement for birchutils definitions */
+#include <stddef.h> 
 typedef uint8_t  int8;
 typedef uint16_t int16;
 typedef uint32_t int32;
@@ -69,6 +69,27 @@ struct s_cpu {
     Registers r;
 };
 typedef struct s_cpu CPU;
+
+/* Define MMU Struct here to avoid circular dep with mmu.h */
+#define PAGE_SIZE 256
+#define PAGE_MASK 0xFF
+#define VPN_SHIFT 8
+#define VPN_MASK  0xFF
+#define MAX_PAGES 256
+#define PHYS_MEM_SIZE (1024 * 1024)
+
+typedef struct {
+    uint32_t pfn : 20; 
+    uint32_t flags : 12;
+} PTE;
+
+typedef struct {
+    bool enabled;
+    PTE page_table[MAX_PAGES]; 
+    uint8_t *phys_mem;         
+    uint32_t page_fault_addr; 
+} MMU;
+
 
 /*
     Instruction Set Architecture for Inventix VM
@@ -122,8 +143,18 @@ enum e_opcode {
     
     /* interrupts */
     int_op = 0x40,
+    
+   
+    shl = 0x50,
+    shr = 0x51,
 
-    /* flags (keeping original ones for compatibility/completeness) */
+   
+    mov_ax_bx_disp = 0x60, /* MOV AX, [BX + imm16] */
+    mov_ax_sp_disp = 0x61, /* MOV AX, [SP + imm16] */
+    mov_bx_disp_ax = 0x62, /* MOV [BX + imm16], AX */
+    mov_sp_disp_ax = 0x63, /* MOV [SP + imm16], AX */
+
+
     ste = 0x10,
     cle = 0x11,
     stg = 0x12,
@@ -141,6 +172,7 @@ typedef int16 Args;
 struct s_instrmap {
     Opcode o;
     int8 s; /* size in bytes */
+    const char* mn; /* mnemonic */
 };
 typedef struct s_instrmap IM;
 
@@ -154,21 +186,77 @@ typedef unsigned char Errorcode;
 typedef int8 Memory[0x10000]; /* 64KB */
 typedef int8 Program;
 
+
+#define MAX_OPEN_FILES 16
+typedef struct {
+    FILE *fp;
+    bool active;
+    char path[256];
+    char mode[4];
+} FileHandle;
+
+
+typedef struct {
+    bool enabled;
+    int width;
+    int height;
+    int scale;
+    uint16_t vram_start;
+   
+    void *hwnd; 
+    void *hdc;
+    void *bmp_info;
+    uint32_t *framebuffer; /* Host 32-bit buffer for display */
+} GPU;
+
+
 struct s_vm {
     CPU c;
-    Memory m;
+   
+    MMU mmu;     
     int16 b; /* break/boundary line */
     bool debug_mode;
+    bool shell_mode; 
+    bool halted;     
     uint16_t breakpoints[16];
     int bp_count;
+
+    /* JIT Subsystem */
+    bool jit_enabled;
+    void *jit_ctx; 
+
+    
+    /* Subsystems */
+    FileHandle files[MAX_OPEN_FILES];
+    GPU gpu;
+
+    /* Hardware Timer */
+    uint32_t last_tick;
+    uint32_t delta_time;
 };
 typedef struct s_vm VM;
 
 /* Function Prototypes */
 VM *virtualmachine(void);
 void execute(VM *vm);
-void debug_interface(VM *vm);
+/* Debugger */
+void debugger_attach(VM *vm);
+
+/* VFS Prototypes */
+void vfs_init(VM *vm);
+int16_t vfs_open(VM *vm, const char *filename, int mode); /* Mode: 0=Read, 1=Write, 2=RW */
+void vfs_close(VM *vm, int16_t handle);
+int16_t vfs_read(VM *vm, int16_t handle, uint16_t dest_addr, uint16_t length);
+int16_t vfs_write(VM *vm, int16_t handle, uint16_t src_addr, uint16_t length);
+
+/* GPU Prototypes */
+void gpu_init(VM *vm, int width, int height, int scale);
+void gpu_update(VM *vm);
+void gpu_close(VM *vm);
+
 int8 map(Opcode o);
+const char* get_mnemonic(Opcode o); 
+
 Program *i(Instruction *instr);
 Instruction *i0(Opcode op);
 Instruction *i1(Opcode op, Args a1);
@@ -185,12 +273,17 @@ void __math(VM *vm, Opcode op, Args a1);
 void __cmp(VM *vm, Args a1);
 void __jmp(VM *vm, Opcode op, Args a1);
 void __ret(VM *vm);
-void __int(VM *vm, Args a1);
+void __int(VM *vm, Args a1); // needs to be forward declared or in header properly if used by jit?
 void error(VM* vm, Errorcode e);
+int8 map(Opcode o); /* Need map exposed for JIT */
 
 /* Utils */
 void iv_zero(void *s, size_t n);
 void iv_copy(void *dest, const void *src, size_t n);
 void iv_printhex(void *ptr, size_t size);
+
+void shell_repl(VM *vm);
+void __vm_init_subsystems(VM *vm);
+void print_regs(VM *vm);
 
 #endif

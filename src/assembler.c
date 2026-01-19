@@ -1,4 +1,5 @@
 #include "../include/inventix.h"
+#include "../include/mmu.h"
 
 typedef struct {
     char name[32];
@@ -62,6 +63,8 @@ Opcode get_opcode(const char *mnemonic) {
     if (strcasecmp(mnemonic, "CALL") == 0) return call;
     if (strcasecmp(mnemonic, "RET") == 0) return ret;
     if (strcasecmp(mnemonic, "INT") == 0) return int_op;
+    if (strcasecmp(mnemonic, "SHL") == 0) return shl;
+    if (strcasecmp(mnemonic, "SHR") == 0) return shr;
     
     /* Extended ops */
     if (strcasecmp(mnemonic, "STBA") == 0) return (Opcode)0x1D; /* Store Byte [BX] = AL */
@@ -69,9 +72,9 @@ Opcode get_opcode(const char *mnemonic) {
     return 0;
 }
 
-int parse_db(char *args, uint8_t *mem, uint16_t *addr) {
+int parse_db(char *args, VM *vm, uint16_t *addr) {
     /* Parse: "String", 0x0A, 0 */
-    /* If mem is NULL, just count bytes into *addr */
+    /* If vm is NULL, just count bytes into *addr */
     
     char *p = args;
     while (*p) {
@@ -82,7 +85,7 @@ int parse_db(char *args, uint8_t *mem, uint16_t *addr) {
             /* String literal */
             p++;
             while (*p && *p != '"') {
-                if (mem) mem[*addr] = *p;
+                if (vm) mmu_write8(vm, *addr, *p);
                 (*addr)++;
                 p++;
             }
@@ -93,7 +96,7 @@ int parse_db(char *args, uint8_t *mem, uint16_t *addr) {
             long val = strtol(p, &end, 0);
             if (end == p) { p++; continue; } /* skip garbage */
             
-            if (mem) mem[*addr] = (uint8_t)val;
+            if (vm) mmu_write8(vm, *addr, (uint8_t)val);
             (*addr)++;
             p = end;
         }
@@ -170,7 +173,6 @@ int assemble(VM *vm, const char *source, uint16_t start_addr) {
     while (*p) { if (*p == '\r') *p = ' '; p++; }
 
     line = strtok_r(src_copy, "\n", &ctx);
-    uint8_t *mem = (uint8_t*)vm->m;
     
     while (line) {
          while(*line == ' ' || *line == '\t') line++;
@@ -186,16 +188,12 @@ int assemble(VM *vm, const char *source, uint16_t start_addr) {
          sscanf(line, "%s%n", mnim, &n);
          char *args = line + n;
          
-         /* Create a temporary token copy for parse_arg logic which uses strtok (optional) 
-            But here we used custom logic in previous code. 
-            Let's reuse standard parsing but be better with DB.
-         */
-         
+        
          Opcode op = get_opcode(mnim);
          int size = map(op);
          
          if (op) {
-             mem[current_addr] = op;
+             mmu_write8(vm, current_addr, op);
              
              if (size >= 3) {
                  /* We need to tokenize 'args' manually now because we didn't use strtok on 'line' yet */
@@ -205,7 +203,8 @@ int assemble(VM *vm, const char *source, uint16_t start_addr) {
                  
                  int16_t arg1 = 0;
                  if (op == add || op == sub || op == mul || op == div_op || 
-                     op == and_op || op == or_op || op == xor_op || op == cmp) {
+                     op == and_op || op == or_op || op == xor_op || op == cmp ||
+                     op == shl || op == shr) {
                      if (token && strcasecmp(token, "AX") == 0) {
                          token = strtok_r(NULL, " ,\t", &arg_ctx);
                      }
@@ -229,71 +228,84 @@ int assemble(VM *vm, const char *source, uint16_t start_addr) {
                      /* Default: MOV AX, Imm (0x08) */
                      op = (Opcode)0x08; 
                      
-                     if (strcasecmp(arg1_str, "AX") == 0) {
-                         if (arg2_is_bracket) op = (Opcode)0x1E; /* MOV AX, [Addr] */
+                     if (arg1_str && strcasecmp(arg1_str, "AX") == 0) {
+                         if (arg2_is_bracket) {
+                             /* Check for [Base + Disp] style in arg2 */
+                             char *plus = strchr(arg2_str, '+');
+                             if (plus) {
+                                 *plus = 0;
+                                 char *base = arg2_str;
+                                 char *disp = plus + 1;
+                                 if (strcasecmp(base, "BX") == 0) {
+                                     op = (Opcode)mov_ax_bx_disp;
+                                     arg2_str = disp; /* Arg is now the displacement */
+                                 } else if (strcasecmp(base, "SP") == 0) {
+                                     op = (Opcode)mov_ax_sp_disp;
+                                     arg2_str = disp;
+                                 }
+                             } else {
+                                 op = (Opcode)0x1E; /* MOV AX, [Addr] */
+                             }
+                         }
                          else op = (Opcode)0x08; /* MOV AX, Imm */
                      }
-                     else if (strcasecmp(arg1_str, "BX") == 0) op = (Opcode)0x09;
-                     
-                     else if (strcasecmp(arg1_str, "CX") == 0) op = (Opcode)0x0a;
-                     else if (strcasecmp(arg1_str, "DX") == 0) op = (Opcode)0x0b;
-                     /* Store: MOV [Addr], AX */
+                     else if (arg1_str && strcasecmp(arg1_str, "BX") == 0) op = (Opcode)0x09;
+                     else if (arg1_str && strcasecmp(arg1_str, "CX") == 0) op = (Opcode)0x0a;
+                     else if (arg1_str && strcasecmp(arg1_str, "DX") == 0) op = (Opcode)0x0b;
+                     /* Store: MOV [Addr], AX or [Base+Disp], AX */
                      else if (arg1_is_bracket) {
-                         if (arg2_str && strcasecmp(arg2_str, "AX") == 0) op = (Opcode)0x0D;
-                         else if (arg2_str && strcasecmp(arg2_str, "BX") == 0) op = (Opcode)0x0E;
-                         else if (arg2_str && strcasecmp(arg2_str, "DX") == 0) op = (Opcode)0x0F;
-                         /* Default to mov_m_ax if unknown src, or error? */
+                         /* Check for [Base + Disp] in arg1 */
+                         char *plus = strchr(arg1_str, '+');
+                         bool is_indexed = false;
+                         
+                         if (plus) {
+                             *plus = 0;
+                             char *base = arg1_str;
+                             char *disp = plus + 1;
+                             if (strcasecmp(base, "BX") == 0) {
+                                 op = (Opcode)mov_bx_disp_ax;
+                                 arg1_str = disp;
+                                 is_indexed = true;
+                             } else if (strcasecmp(base, "SP") == 0) {
+                                 op = (Opcode)mov_sp_disp_ax;
+                                 arg1_str = disp;
+                                 is_indexed = true;
+                             }
+                         }
+
+                         if (!is_indexed) {
+                             if (arg2_str && strcasecmp(arg2_str, "AX") == 0) op = (Opcode)0x0D;
+                             else if (arg2_str && strcasecmp(arg2_str, "BX") == 0) op = (Opcode)0x0E;
+                             else if (arg2_str && strcasecmp(arg2_str, "DX") == 0) op = (Opcode)0x0F;
+                         }
                      }
 
-                     mem[current_addr] = op;
-                     
-                     /* Argument Handling */
-                     /* For Stores (0x0D..0x0F): Arg1 is Addr, Arg2 is Reg (Ignored in instruction, implicit in Opcode) */
-                     /* For Loads (0x1E): Arg1 is Reg (Implicit), Arg2 is Addr */
-                     /* For Imms (0x08..0x0B): Arg1 is Reg (Implicit), Arg2 is Imm */
-                     
-                     /* Logic normalized: The instruction format is [OP] [ARG] */
-                     /* Wait, 0x08 takes 1 arg (Imm). 0x0D takes 1 arg (Addr). 0x1E takes 1 arg (Addr). */
-                     /* My `size` map says MOV is 3 bytes (Op + 16bit). */
-                     /* So we only write ONE argument to memory after Opcode. */
+                     mmu_write8(vm, current_addr, op);
                      
                      char *target_arg_str = NULL;
                      if (op >= 0x08 && op <= 0x0C) target_arg_str = arg2_str; /* Imm */
                      else if (op >= 0x0D && op <= 0x0F) target_arg_str = arg1_str; /* Addr */
                      else if (op == 0x1E) target_arg_str = arg2_str; /* Addr */
                      
+                     /* Extended Addressing Modes */
+                     else if (op == mov_ax_bx_disp || op == mov_ax_sp_disp) target_arg_str = arg2_str;
+                     else if (op == mov_bx_disp_ax || op == mov_sp_disp_ax) target_arg_str = arg1_str;
+
                      parse_arg(target_arg_str, &arg1, labels, label_count);
-                     *(int16_t*)(mem + current_addr + 1) = arg1;
+                     mmu_write16(vm, current_addr + 1, arg1);
                      
-                     /* We consumed both tokens, so set token to NULL to avoid double processing if loop continued handling arg2 genericly */
-                     /* But the outer loop logic does: arg2 processing if size >= 5 */
-                     /* MOV size is 3 (map(mov)). map(0x1E) needs to be 3. map(mov_m_ax) is 3. */
-                     /* So size < 5. The generic code won't parse arg2. */
-                     /* We are good. */
                      
-                     /* free(args_cp); removed to avoid double free */
-                     /* Wait, previous code allocated args_cp inside `if`? Yes. */
-                     /* We should break or ensure we don't fall through to generic arg parsing */
-                     /* Generic arg parsing used `token` variable. We used `arg1_str` etc. */
-                     /* We need to be careful. */
-                     /* The loop continues: `current_addr += size;` */
-                     
-                     /* We must NOT let the generic code run after this block. */
-                     /* The generic code: */
-                     /* 
-                         if (size >= 3) { ... parse_arg(token... }
-                     */
                  }
                  else {
                      /* Generic handling for non-MOV */
                      parse_arg(token, &arg1, labels, label_count);
-                     *(int16_t*)(mem + current_addr + 1) = arg1;
+                     mmu_write16(vm, current_addr + 1, arg1);
                      
                      if (size >= 5) {
                          token = strtok_r(NULL, " ,\t", &arg_ctx);
                          int16_t arg2 = 0;
                          parse_arg(token, &arg2, labels, label_count);
-                         *(int16_t*)(mem + current_addr + 3) = arg2;
+                         mmu_write16(vm, current_addr + 3, arg2);
                      }
                  }
                  free(args_cp); /* Always free args_cp */
@@ -302,9 +314,9 @@ int assemble(VM *vm, const char *source, uint16_t start_addr) {
              
              current_addr += size;
          } else if (strcasecmp(mnim, "STBA") == 0) {
-             mem[current_addr++] = 0x1D;
+             mmu_write8(vm, current_addr++, 0x1D);
          } else if (strcasecmp(mnim, "DB") == 0) {
-             parse_db(args, mem, &current_addr);
+             parse_db(args, vm, &current_addr);
          }
          
          line = strtok_r(NULL, "\n", &ctx);

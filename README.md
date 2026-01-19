@@ -1,0 +1,151 @@
+# Inventix Virtual Machine
+
+**Inventix** is a high-performance, feature-rich virtual machine simulating a custom 16-bit instruction set architecture. It is designed for systems programming education, architectural simulation, and embedded logic research. 
+
+This project implements a complete computer architecture stack, from a custom bytecode processor and JIT compiler to a fully virtualized memory management unit (MMU) with paging.
+
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
+![Version](https://img.shields.io/badge/version-1.0-green.svg)
+![Build](https://img.shields.io/badge/build-passing-brightgreen.svg)
+
+##  Key Features
+
+###  Core Architecture
+*   **16-bit CPU**: Custom CISC-like instruction set inspired by x86.
+*   **Registers**: General purpose (AX, BX, CX, DX), Stack Pointer (SP), Instruction Pointer (IP), and Flags.
+*   **Memory Management Unit (MMU)**: 
+    *   **Level 5 Architecture**: Full virtual memory support.
+    *   **Paging**: Single-level paging system with configurable Page Table Entries (PTEs).
+    *   **Addressing**: 16-bit Virtual Address Space mapping to 20-bit Physical Address (1MB RAM).
+    *   **Protection**: Hardware-level Read/Write/Execute permission enforcement.
+
+###  Performance
+*   **JIT Compiler**: Experimental Just-In-Time compiler capable of translating Inventix bytecode into native x64 machine code for near-native execution speed.
+    *   *Note: JIT is currently mutually exclusive with active Paging.*
+
+###  Peripherals & System
+*   **Virtual File System (VFS)**: POSIX-like file I/O operations (Open, Read, Write, Close) via interrupts.
+*   **Graphics Unit (GPU)**: Memory-mapped video output supporting text and graphical modes (Mode 13h emulation).
+*   **Interrupt System**: Software interrupts for system calls (`INT 0x21` DOS-like services, `INT 0x10` Video, `INT 0x16` Keyboard).
+
+###  Developer Tools
+*   **Integrated Assembler**: Built-in two-pass assembler supporting labels, `DB` data directives, and macros.
+*   **Professional Shell**: Interactive REPL environment for coding, assembling, and managing VM state.
+*   **Debugger**: Full-featured symbolic debugger with:
+    *   Breakpoints (`b <addr>`)
+    *   Memory Inspection (`m <addr>`)
+    *   Single-step execution (`s`, `n`)
+    *   Disassembly view
+
+---
+
+##  Building the Project
+
+### Prerequisites
+*   GCC Compiler (MinGW for Windows or standard GCC for Linux/macOS).
+*   Make (optional, Makefile provided).
+
+### Compilation
+The project includes a `Makefile` for easy compilation.
+
+```bash
+# Build the project
+make
+
+# Clean build artifacts
+make clean
+```
+
+---
+
+##  Usage
+
+The Inventix VM can be run in several modes:
+
+### 1. Interactive Shell (Default)
+Launch the VM without arguments to enter the Professional Shell.
+
+```bash
+./inventix
+```
+
+**Shell Commands:**
+*   `.load <file>`: Load an assembly file.
+*   `.run`: Assemble and run the loaded program.
+*   `.debug`: Run the program in debug mode.
+*   `.mem <addr>`: Dump memory contents.
+*   `.jit on/off`: Toggle JIT acceleration.
+
+### 2. Command Line Execution
+Run an assembly file directly:
+
+```bash
+./inventix program.asm
+```
+
+### 3. CLI Flags
+
+| Flag | Description |
+|------|-------------|
+| `-m`, `--mmu` | **Enable MMU**: Activates paging and virtual memory translation. |
+| `-d`, `--debug` | **Debug Mode**: Starts execution paused in the debugger. |
+| `-j`, `--jit` | **Enable JIT**: Activates the x64 Just-In-Time compiler. |
+
+**Example: Running with MMU enabled**
+```bash
+./inventix -m kernel_test.asm
+```
+
+**Example: Debugging a script**
+```bash
+./inventix -d script.asm
+```
+
+---
+
+##  Assembly Language Reference
+
+Inventix uses an Intel-like syntax.
+
+**Data Movement**
+```asm
+MOV AX, 0x1234      ; Immediate to Register
+MOV BX, AX          ; Register to Register
+MOV [0x1000], AX    ; Register to Memory (Direct)
+MOV AX, [BX]        ; Memory to Register (Indirect)
+STBA                ; Store AL to [BX] (Special Op)
+```
+
+**Arithmetic & Logic**
+```asm
+ADD AX, 10
+SUB BX, CX
+MUL DX              ; AX = AX * DX
+CMP AX, 0
+```
+
+**Control Flow**
+```asm
+JMP label
+JE  label           ; Jump if Equal (Zero Flag Set)
+CALL function
+RET
+INT 0x21            ; System Call
+```
+
+**Directives**
+```asm
+label:              ; Define label
+DB "Hello", 0       ; Define Bytes (String)
+DB 0x0A             ; Define Byte (Number)
+```
+
+---
+
+## 🔧 System Interrupts
+
+| Interrupt | Function | Description |
+|-----------|----------|-------------|
+| `0x10` | Video | `AH=0x0E`: Teletype Output, `AH=0x00`: Set Video Mode |
+| `0x16` | Keyboard | `AH=0x00`: Read Character to AL |
+| `0x21` | System | DOS-compatible API (`AH=0x09` Print String, `AH=0x4C` Exit) |
