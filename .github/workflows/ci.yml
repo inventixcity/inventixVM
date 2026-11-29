@@ -17,7 +17,7 @@ jobs:
       matrix:
         cc: [gcc, clang]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: make CC=${{ matrix.cc }}
       - run: make CC=${{ matrix.cc }} test
 
@@ -26,7 +26,7 @@ jobs:
     env:
       SAN: -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build with ASan and UBSan
         run: make CC=clang CFLAGS="-O1 -g -std=c99 -Wall -Wextra $SAN" LDFLAGS="$SAN"
       - run: python3 tests/run.py
@@ -42,6 +42,6 @@ jobs:
         with:
           msystem: UCRT64
           install: make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-python
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: make
       - run: make test
