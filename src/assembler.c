@@ -1,5 +1,6 @@
 #include "../include/inventix.h"
 #include "../include/mmu.h"
+#include <strings.h>
 
 typedef struct {
     char name[32];

@@ -20,7 +20,7 @@ This project implements a complete computer architecture stack, from a custom by
     *   **Protection**: Hardware-level Read/Write/Execute permission enforcement.
 
 ###  Performance
-*   **JIT Compiler**: Experimental Just-In-Time compiler capable of translating Inventix bytecode into native x64 machine code for near-native execution speed.
+*   **JIT Compiler**: Experimental Windows x64 backend for a subset of the instruction set. Other hosts use the interpreter.
     *   *Note: JIT is currently mutually exclusive with active Paging.*
 
 ###  Peripherals & System
@@ -43,7 +43,7 @@ This project implements a complete computer architecture stack, from a custom by
 
 ### Prerequisites
 *   GCC Compiler (MinGW for Windows or standard GCC for Linux/macOS).
-*   Make (optional, Makefile provided).
+*   GNU Make. Windows uses MinGW-w64 and GDI. Linux and macOS use a POSIX clock and terminal input. The graphical window is available on Windows.
 
 ### Compilation
 The project includes a `Makefile` for easy compilation.

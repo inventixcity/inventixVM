@@ -1,4 +1,5 @@
 #include "../include/jit.h"
+#if defined(_WIN32) && (defined(__x86_64__) || defined(_M_X64))
 #include <windows.h> /* For VirtualAlloc */
 
 /* Helper Macros for x64 Emission */
@@ -86,9 +87,7 @@ jit_func jit_compile(VM *vm, uint16_t start_addr) {
     size_t off_bx = offsetof(VM, c) + offsetof(CPU, r) + offsetof(Registers, bx);
     size_t off_cx = offsetof(VM, c) + offsetof(CPU, r) + offsetof(Registers, cx);
     size_t off_dx = offsetof(VM, c) + offsetof(CPU, r) + offsetof(Registers, dx);
-    size_t off_sp = offsetof(VM, c) + offsetof(CPU, r) + offsetof(Registers, sp);
     size_t off_ip = offsetof(VM, c) + offsetof(CPU, r) + offsetof(Registers, ip);
-    size_t off_flags = offsetof(VM, c) + offsetof(CPU, r) + offsetof(Registers, flags);
     size_t off_mem = offsetof(VM, mmu) + offsetof(MMU, phys_mem); 
     size_t off_halted = offsetof(VM, halted);
 
@@ -257,3 +256,18 @@ jit_func jit_compile(VM *vm, uint16_t start_addr) {
     return (jit_func)code_base;
 }
 
+
+#else
+void jit_init(VM *vm) {
+    vm->jit_enabled = false;
+    fprintf(stderr, "JIT requires Windows x64. Using the interpreter.\n");
+}
+
+void jit_free(VM *vm) { (void)vm; }
+void jit_clear_cache(VM *vm) { (void)vm; }
+jit_func jit_compile(VM *vm, uint16_t addr) {
+    (void)vm;
+    (void)addr;
+    return NULL;
+}
+#endif

@@ -12,7 +12,6 @@ int main(int argc, char *argv[]) {
             printf("[DEBUG MODE ENABLED]\n");
         } else if (strcmp(argv[i], "-j") == 0 || strcmp(argv[i], "--jit") == 0) {
             jit_init(vm);
-            printf("[JIT COMPILATION ENABLED]\n");
         } else if (strcmp(argv[i], "-m") == 0 || strcmp(argv[i], "--mmu") == 0) {
             mmu_enable(vm, true);
         } else {

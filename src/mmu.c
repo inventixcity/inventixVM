@@ -36,7 +36,6 @@ void mmu_enable(VM *vm, bool enable) {
 }
 
 void mmu_map_page(VM *vm, uint8_t vpn, uint32_t pfn, uint16_t flags) {
-    if (vpn >= MAX_PAGES) return;
     vm->mmu.page_table[vpn].pfn = pfn;
     vm->mmu.page_table[vpn].flags = flags;
 }

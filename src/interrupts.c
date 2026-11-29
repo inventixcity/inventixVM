@@ -1,5 +1,6 @@
 #include "../include/inventix.h"
 #include "../include/mmu.h"
+#include "platform.h"
 
 /* Interrupts */
 void __int(VM *vm, Args a1) {
@@ -18,7 +19,7 @@ void __int(VM *vm, Args a1) {
                     if (al == 0x13) { /* Mode 13h: 320x200 (Mapped to 64x64 scaled for now) */
                         /* Example: Initialize 64x64 window scaled 4x */
                         if (!vm->gpu.enabled) {
-                            gpu_init(vm, 64, 64, 8);
+                            gpu_init(vm);
                         }
                     } 
                     else if (al == 0x03) { /* Text Mode (Close Graphics) */
@@ -33,19 +34,9 @@ void __int(VM *vm, Args a1) {
         case 0x16: /* Keyboard Services */
             /* AH = 00h: Read Char */
             if ((AX(vm) >> 8) == 0x00) {
-                #ifdef _WIN32
-                int c = _getch();
-                if (c == 3) { /* Ctrl+C */
-                    printf("\n[Terminated]\n");
-                    exit(0);
-                }
-                /* Handle Enter key mapping if needed (Windows returns \r (13)) */
-                /* AL = ASCII Char */
+                int c = platform_key(true);
+                if (c == 3) exit(0);
                 AX(vm) = (AX(vm) & 0xFF00) | (c & 0xFF);
-                #else
-                int c = getchar();
-                AX(vm) = (AX(vm) & 0xFF00) | (c & 0xFF);
-                #endif
             }
             break;
 

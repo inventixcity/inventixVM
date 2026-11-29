@@ -1,20 +1,34 @@
-CC=gcc
-CFLAGS=-O0 -std=c99 -Wall -Wextra -Iinclude
-LDFLAGS=-lgdi32 -luser32
-TARGET=inventix
-SRC = src/main.c src/vm.c src/instructions.c src/interrupts.c src/assembler.c src/utils.c src/debugger.c src/vfs.c src/graphics.c src/shell.c src/jit.c src/mmu.c
-OBJ=$(SRC:.c=.o)
+CC = gcc
+CFLAGS = -O2 -std=c99 -Wall -Wextra
+CPPFLAGS += -Iinclude
+
+ifeq ($(OS),Windows_NT)
+PLATFORM = src/platform_win32.c
+LDLIBS += -lgdi32 -luser32
+EXE = .exe
+else
+HOST_OS := $(shell uname -s)
+ifeq ($(filter Linux Darwin,$(HOST_OS)),)
+$(error Unsupported host $(HOST_OS))
+endif
+PLATFORM = src/platform_posix.c
+CPPFLAGS += -D_POSIX_C_SOURCE=200809L
+endif
+
+TARGET = inventix$(EXE)
+SRC = $(filter-out src/platform_%.c,$(wildcard src/*.c)) $(PLATFORM)
+OBJ = $(SRC:.c=.o)
 
 .PHONY: all clean
-
 all: $(TARGET)
 
 $(TARGET): $(OBJ)
-	$(CC) $(CFLAGS) -o $(TARGET) $(OBJ) $(LDFLAGS)
-
+	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(LDLIBS)
 
 %.o: %.c
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
+
+-include $(OBJ:.o=.d)
 
 clean:
-	rm -f src/*.o $(TARGET) $(TARGET).exe
+	$(RM) src/*.o src/*.d inventix inventix.exe

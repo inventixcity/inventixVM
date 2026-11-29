@@ -45,7 +45,7 @@ int16_t vfs_open(VM *vm, const char *filename, int mode) {
     vm->files[handle].active = true;
     vm->files[handle].fp = fp;
     strncpy(vm->files[handle].path, filename, 255);
-    strncpy(vm->files[handle].mode, mode_str, 3);
+    snprintf(vm->files[handle].mode, sizeof(vm->files[handle].mode), "%s", mode_str);
     
     return (int16_t)handle;
 }
