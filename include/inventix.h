@@ -210,6 +210,12 @@ struct s_vm {
     int16 b; /* break/boundary line */
     bool debug_mode;
     bool shell_mode; 
+    bool budget_set;
+    uint64_t max_instr;
+    uint64_t retired;
+    bool faulted;
+    const char *exit_reason;
+    int exit_code;
     bool halted;     
     uint16_t breakpoints[16];
     int bp_count;
@@ -232,6 +238,7 @@ typedef struct s_vm VM;
 /* Function Prototypes */
 VM *virtualmachine(void);
 void execute(VM *vm);
+void vm_stop(VM *vm, const char *reason, int code);
 /* Debugger */
 void debugger_attach(VM *vm);
 

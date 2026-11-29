@@ -42,6 +42,7 @@ int16_t vfs_open(VM *vm, const char *filename, int mode) {
         fp = fopen(filename, "wb"); 
     }
     
+    if (!fp) return -1;
     vm->files[handle].active = true;
     vm->files[handle].fp = fp;
     strncpy(vm->files[handle].path, filename, 255);

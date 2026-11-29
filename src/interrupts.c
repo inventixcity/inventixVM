@@ -38,7 +38,7 @@ void __int(VM *vm, Args a1) {
             /* AH = 00h: Read Char */
             if ((AX(vm) >> 8) == 0x00) {
                 int c = platform_key(true);
-                if (c == 3) exit(0);
+                if (c == 3) { vm_stop(vm, "interrupted", 0); break; }
                 AX(vm) = (AX(vm) & 0xFF00) | (c & 0xFF);
             }
             break;
@@ -58,8 +58,7 @@ void __int(VM *vm, Args a1) {
                 } 
                 else if (ah == 0x4C) { /* AH = 0x4C: Exit with AL */
                     printf("\nProgram exited with code %d\n", al);
-                    gpu_close(vm); /* Ensure window closed */
-                    exit(al);
+                    vm_stop(vm, "guest_exit", al);
                 }
                 /* --- VFS Calls --- */
                 else if (ah == 0x3D) { /* Open File. DS:DX=Filename (ASCIIZ), AL=Mode */

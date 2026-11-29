@@ -30,7 +30,9 @@ void gpu_present(VM *vm) {
         if (fwrite(pixels, 1, sizeof(pixels), vm->gpu.frames) != sizeof(pixels) ||
             fflush(vm->gpu.frames) != 0) {
             perror("Writing frame");
-            exit(1);
+            vm->faulted = true;
+            vm_stop(vm, "frame_error", 1);
+            return;
         }
     } else if (vm->gpu.display) {
         gpu_update(vm);

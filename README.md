@@ -89,6 +89,9 @@ Run an assembly file directly:
 |------|-------------|
 | `-m`, `--mmu` | **Enable MMU**: Activates paging and virtual memory translation. |
 | `-d`, `--debug` | **Debug Mode**: Starts execution paused in the debugger. |
+| `--load ADDR FILE` | Copy one binary file to a decimal or hexadecimal guest address after assembly. The entire file must fit in 64 KiB. |
+| `--max-instr N` | Stop after N retired instructions (zero stops before the first fetch). Budget exhaustion returns success. |
+| `--stats FILE` | Write JSON with `retired_instructions`, `presents`, `exit_reason` and monotonic execution time `wall_ms`. |
 | `--headless` | Run with an in-memory display on any supported host. |
 | `--frames FILE` | Append one raw 4096-byte RGB332 frame per explicit present in headless mode. |
 | `-j`, `--jit` | **Enable JIT**: Activates the x64 Just-In-Time compiler. |
@@ -104,6 +107,10 @@ Run an assembly file directly:
 ```
 
 ---
+
+A budget or stats file selects the interpreter for exact accounting. A completed
+`HLT` or guest exit counts as one instruction. Common exit reasons are `hlt`,
+`guest_exit`, `max_instr` and `illegal_instruction`.
 
 In graphics mode (`AX=0x0013`, `INT 0x10`), draw 64 rows of 64 RGB332
 pixels at `0xA000..0xAFFF`. Set `AH=0x01` and call `INT 0x10` to

@@ -143,7 +143,9 @@ void shell_run(VM *vm, bool debug) {
     vm->c.r.flags = 0;
     
     // Reset subsystems
-    __vm_init_subsystems(vm);
+    for (int i = 0; i < MAX_OPEN_FILES; i++) vfs_close(vm, i);
+    gpu_close(vm);
+    jit_clear_cache(vm);
 
     /* Assemble */
     printf("Assembling...\n");
@@ -154,13 +156,6 @@ void shell_run(VM *vm, bool debug) {
         printf("Running...\n");
         vm->debug_mode = debug;
         
-        /* Handling Execute Loop with Safety */
-        /* execute() loops forever unless HLT or Error. We need to handle return if HLT? */
-        /* Currently execute() exits on SysHlt. We need to change that behavior for the shell to persist. */
-        /* We'll modify execute() later to return instead of exit(0). */
-        /* For now, we accept that HLT kills the shell process (user requests 'production grade', so it should ideally return) */
-        /* Let's Try: We can set a flag in VM or use setjmp/longjmp, or just modify vm.c error handling */
-        /* For now, assume it exits. */
         execute(vm); 
     } else {
         printf("Assembly failed (size 0).\n");
@@ -213,7 +208,7 @@ void shell_repl(VM *vm) {
             char *cmd = strtok(buf, " ");
             char *arg = strtok(NULL, ""); /* Rest of string */
 
-            if (strcmp(cmd, ".quit") == 0 || strcmp(cmd, ".exit") == 0) exit(0);
+            if (strcmp(cmd, ".quit") == 0 || strcmp(cmd, ".exit") == 0) break;
             else if (strcmp(cmd, ".help") == 0) shell_help();
             else if (strcmp(cmd, ".new") == 0) shell_clear();
             else if (strcmp(cmd, ".list") == 0) shell_list();

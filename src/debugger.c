@@ -147,7 +147,8 @@ void debugger_attach(VM *vm) {
             return;
         }
         else if (strcmp(cmd, "q") == 0 || strcmp(cmd, "quit") == 0 || strcmp(cmd, "exit") == 0) {
-            exit(0);
+            vm_stop(vm, "debugger_quit", 0);
+            return;
         }
         else if (strcmp(cmd, "h") == 0 || strcmp(cmd, "help") == 0 || strcmp(cmd, "?") == 0) {
             printf("Commands:\n");

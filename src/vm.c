@@ -46,29 +46,23 @@ const char* get_mnemonic(Opcode o) {
     return "???";
 }
 
-void error(VM* vm, Errorcode e) {
-    int exitcode = -1;
-    switch(e) {
-        case ErrSegv:
-            fprintf(stderr, "VM Segmentation fault at IP: 0x%04x\n", IP(vm));
-            break;
-        case ErrInstr:
-            fprintf(stderr, "VM Illegal instruction at IP: 0x%04x\n", IP(vm));
-            break;
-        case SysHlt:
-            fprintf(stderr, "System halted.\n");
-            if (vm->shell_mode) {
-                vm->halted = true;
-                return; /* Return to execute loop, which will break */
-            }
-            exitcode = 0;
-            break;
-        case ErrMem:
-             fprintf(stderr, "VM Memory Error\n");
-             break;
+void vm_stop(VM *vm, const char *reason, int code) {
+    if (vm->halted) return;
+    vm->halted = true;
+    vm->exit_reason = reason;
+    vm->exit_code = code;
+}
+
+void error(VM *vm, Errorcode e) {
+    if (e == SysHlt) {
+        vm_stop(vm, "hlt", 0);
+        return;
     }
-    if (vm) free(vm);
-    exit(exitcode);
+    const char *reason = e == ErrInstr ? "illegal_instruction" :
+                         e == ErrSegv ? "segmentation_fault" : "memory_error";
+    fprintf(stderr, "%s at IP 0x%04x\n", reason, IP(vm));
+    vm->faulted = true;
+    vm_stop(vm, reason, 1);
 }
 
 void execinstr_op(VM *vm, uint8_t opcode) {
@@ -152,7 +146,17 @@ static void poll_devices(VM *vm) {
 
 void execute(VM *vm) {
     vm->halted = false;
+    vm->faulted = false;
+    vm->exit_reason = "hlt";
+    vm->exit_code = 0;
+    vm->retired = 0;
+    vm->gpu.presents = 0;
+    vm->last_tick = platform_ms();
     while (!vm->halted) {
+        if (vm->budget_set && vm->retired == vm->max_instr) {
+            vm_stop(vm, "max_instr", 0);
+            break;
+        }
         if (vm->jit_enabled && !vm->mmu.enabled && !vm->debug_mode && !vm->bp_count) {
             JITContext *ctx = vm->jit_ctx;
             jit_func block = ctx->cache[IP(vm)];
@@ -179,9 +183,11 @@ void execute(VM *vm) {
             }
         }
         
+        if (vm->halted) break;
         if (!size) { error(vm, ErrInstr); break; }
         IP(vm) += size;
         execinstr_op(vm, opcode);
+        if (!vm->faulted) vm->retired++;
         if (!vm->halted) poll_devices(vm);
     }
 }
