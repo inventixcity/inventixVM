@@ -24,6 +24,23 @@ class VmTests(unittest.TestCase):
         self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         return result
 
+    def test_labels_and_db(self):
+        source = """JMP start
+msg: DB "a;:b", 10, 0 ; comment: 27
+start: MOV DX, msg
+MOV AX, 0x0900
+INT 0x21
+HLT"""
+        self.assertIn("a;:b\n", self.run_vm(source).stdout)
+
+    def test_assembly_errors(self):
+        for source in ["NOPE", "JMP missing", "a: NOP\na: HLT", "MOV ZZ, 0",
+                       "MOV AX, BX", "DB 256", 'DB "unfinished', "CMP AX,",
+                       "MOV AX, [BX + ]", "HLT extra", "DB 1 rubbish", "MOV AX, 1foo",
+                       'DB "' + "a" * 65537 + '"']:
+            with self.subTest(source=source[:32]):
+                self.assertIn("Assembly error on line", self.run_vm(source, expected=1).stderr)
+
     def test_budget_and_stats(self):
         stats = self.work / "stats.json"
         for source, budget, retired, reason, code in [

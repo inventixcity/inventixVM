@@ -29,7 +29,7 @@ This project implements a complete computer architecture stack, from a custom by
 *   **Interrupt System**: Software interrupts for system calls (`INT 0x21` DOS-like services, `INT 0x10` Video, `INT 0x16` Keyboard).
 
 ###  Developer Tools
-*   **Integrated Assembler**: Built-in two-pass assembler supporting labels, `DB` data directives, and macros.
+*   **Integrated Assembler**: Built-in two-pass assembler supporting labels and `DB` data directives.
 *   **Professional Shell**: Interactive REPL environment for coding, assembling, and managing VM state.
 *   **Debugger**: Full-featured symbolic debugger with:
     *   Breakpoints (`b <addr>`)
@@ -126,7 +126,8 @@ Inventix uses an Intel-like syntax.
 **Data Movement**
 ```asm
 MOV AX, 0x1234      ; Immediate to Register
-MOV BX, AX          ; Register to Register
+PUSH AX             ; Copy a register through the stack
+POP BX
 MOV [0x1000], AX    ; Register to Memory (Direct)
 MOV AX, [BX]        ; Memory to Register (Indirect)
 STBA                ; Store AL to [BX] (Special Op)
@@ -135,8 +136,8 @@ STBA                ; Store AL to [BX] (Special Op)
 **Arithmetic & Logic**
 ```asm
 ADD AX, 10
-SUB BX, CX
-MUL DX              ; AX = AX * DX
+SUB AX, 2
+MUL AX, 3           ; AX = AX * 3
 CMP AX, 0
 ```
 
