@@ -106,6 +106,8 @@ void execinstr_op(VM *vm, uint8_t opcode) {
         case cle: CLR_FLAG(vm, FLAG_E); break;
         case stg: SET_FLAG(vm, FLAG_G); break;
         case clg: CLR_FLAG(vm, FLAG_G); break;
+        case sth: SET_FLAG(vm, FLAG_H); break;
+        case clh: CLR_FLAG(vm, FLAG_H); break;
         case stl: SET_FLAG(vm, FLAG_L); break;
         case cll: CLR_FLAG(vm, FLAG_L); break;
         case push: __push(vm, a1); break;
