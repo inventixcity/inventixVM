@@ -8,7 +8,7 @@ DB "................................"
 DB "................................"
 DB "................................"
 
-palette: DB 0x32, 0x2e, 0x29, 0x25, 0x25, 0x45, 0x66, 0x8a
+palette: DB 0x00, 0x01, 0x01, 0x05, 0x25, 0x25, 0x49, 0x49
 cursor: DB 0, 0
 ink: DB 0, 0
 point: DB 0, 0
@@ -131,10 +131,10 @@ slot:
     MOV AX, [BX+2]
     AND AX, 1
     JNE class_one
-    MOV AX, 0x9f
+    MOV AX, 0x77
     JMP marker
 class_one:
-    MOV AX, 0xf7
+    MOV AX, 0xdb
     JMP marker
 flipped:
     MOV AX, 0xf4
@@ -145,13 +145,13 @@ marker:
     JNE held_out
     MOV AX, [ink]
     MOV [axis_ink], AX
-    MOV AX, 0x04
+    MOV AX, 0x00
     MOV [diag_ink], AX
     JMP draw
 held_out:
     MOV AX, [ink]
     MOV [diag_ink], AX
-    MOV AX, 0x04
+    MOV AX, 0x00
     MOV [axis_ink], AX
 draw:
     MOV AX, [center]
