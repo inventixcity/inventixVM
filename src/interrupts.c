@@ -48,6 +48,11 @@ void __int(VM *vm, Args a1) {
                 uint8_t ah = (AX(vm) >> 8);
                 uint8_t al = (AX(vm) & 0xFF);
                 
+                if (vm->no_host_fs && ah >= 0x3D && ah <= 0x40) {
+                    SET_FLAG(vm, FLAG_E);
+                    AX(vm) = VFS_ACCESS_DENIED;
+                    break;
+                }
                 if (ah == 0x09) { /* AH = 0x09: Print string 0-terminated at DX */
                     uint16_t addr = DX(vm);
                     char c;

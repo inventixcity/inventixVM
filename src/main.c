@@ -48,6 +48,7 @@ int main(int argc, char *argv[]) {
         if (!strcmp(arg, "-d") || !strcmp(arg, "--debug")) vm->debug_mode = true;
         else if (!strcmp(arg, "-j") || !strcmp(arg, "--jit")) jit = true;
         else if (!strcmp(arg, "-m") || !strcmp(arg, "--mmu")) mmu_enable(vm, true);
+        else if (!strcmp(arg, "--no-host-fs")) vm->no_host_fs = true;
         else if (!strcmp(arg, "--headless")) vm->gpu.headless = true;
         else if (!strcmp(arg, "--frames") && i + 1 < argc) frames = argv[++i];
         else if (!strcmp(arg, "--stats") && i + 1 < argc) stats = argv[++i];

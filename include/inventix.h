@@ -180,6 +180,7 @@ typedef int8 Program;
 
 
 #define MAX_OPEN_FILES 16
+#define VFS_ACCESS_DENIED 5
 typedef struct {
     FILE *fp;
     bool active;
@@ -226,6 +227,7 @@ struct s_vm {
 
     
     /* Subsystems */
+    bool no_host_fs;
     FileHandle files[MAX_OPEN_FILES];
     GPU gpu;
 

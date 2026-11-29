@@ -14,6 +14,7 @@ void vfs_init(VM *vm) {
 }
 
 int16_t vfs_open(VM *vm, const char *filename, int mode) {
+    if (vm->no_host_fs) return -VFS_ACCESS_DENIED;
     /* Find free handle */
     int handle = -1;
     for (int i = 0; i < MAX_OPEN_FILES; i++) {
@@ -61,6 +62,7 @@ void vfs_close(VM *vm, int16_t handle) {
 }
 
 int16_t vfs_read(VM *vm, int16_t handle, uint16_t dest_addr, uint16_t length) {
+    if (vm->no_host_fs) return -VFS_ACCESS_DENIED;
     if (handle < 0 || handle >= MAX_OPEN_FILES) return -1;
     if (!vm->files[handle].active) return -1;
     
@@ -83,6 +85,7 @@ int16_t vfs_read(VM *vm, int16_t handle, uint16_t dest_addr, uint16_t length) {
 }
 
 int16_t vfs_write(VM *vm, int16_t handle, uint16_t src_addr, uint16_t length) {
+    if (vm->no_host_fs) return -VFS_ACCESS_DENIED;
     if (handle < 0 || handle >= MAX_OPEN_FILES) return -1;
     if (!vm->files[handle].active) return -1;
     

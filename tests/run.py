@@ -38,6 +38,25 @@ class VmTests(unittest.TestCase):
                                  (retired, reason, 0))
                 self.assertGreaterEqual(data["wall_ms"], 0)
 
+    def test_no_host_fs(self):
+        target = self.work / "guest.dat"
+        target.write_bytes(b"original")
+        for function in [0x3d01, 0x3e00, 0x3f00, 0x4000]:
+            source = f"""MOV DX, path
+MOV AX, {function}
+INT 0x21
+JNE fail
+CMP AX, 5
+JNE fail
+HLT
+fail: MOV AX, 0x4c01
+INT 0x21
+path: DB "guest.dat", 0"""
+            self.run_vm(source, "--no-host-fs")
+        self.assertEqual(target.read_bytes(), b"original")
+        self.run_vm('MOV DX, path\nMOV AX, 0x3d01\nINT 0x21\nHLT\npath: DB "guest.dat", 0')
+        self.assertEqual(target.read_bytes(), b"")
+
     def test_preload(self):
         payload = self.work / "payload"
         payload.write_bytes(b"\x05\x4c")
