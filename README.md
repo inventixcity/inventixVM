@@ -134,7 +134,7 @@ row-major from the top left. The next 256 bytes at `0x7000` are 64 records
 of four bytes each: x, y, class label and flags. Coordinates range from 0 to 63.
 Bit 0 marks a used slot. Training points are pluses, held-out points (bit 1)
 are crosses, and prediction flips (bit 2) are amber. Bit 3 records a
-misclassification and does not change the marker. The slate contour traces
+misclassification and does not change the marker. The pale contour traces
 the class-1 side of the threshold at 128. Each output byte packs red in
 bits 7..5, green in 4..2 and blue in 1..0.
 

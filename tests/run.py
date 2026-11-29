@@ -173,12 +173,12 @@ path: DB "guest.dat", 0"""
         fixture = self.work / "edges.bin"
         fixture.write_bytes(grid + points + bytes(256 - len(points)))
         raw = self.render(fixture)
-        expected = bytearray((bytes([0x25] * 32 + [0xb6] + [0x25] * 31)) * 64)
+        expected = bytearray((bytes([0x05] * 32 + [0xb6] + [0x25] * 31)) * 64)
         for i in [0, 1, 64]:
-            expected[i] = 0x9f
-        expected[65] = 4
+            expected[i] = 0x77
+        expected[65] = 0
         expected[-1] = expected[-66] = 0xf4
-        expected[-2] = expected[-65] = 4
+        expected[-2] = expected[-65] = 0
         self.assertEqual(raw, expected)
 
     def test_flip_mask(self):
