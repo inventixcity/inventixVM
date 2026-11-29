@@ -150,6 +150,7 @@ path: DB "guest.dat", 0"""
     def render(self, payload):
         stats = self.work / "field.json"
         frames = self.work / "field.rgb"
+        frames.unlink(missing_ok=True)  # --frames appends
         self.run_vm((ROOT / "examples/field.asm").read_text(), "--headless", "--no-host-fs",
                     "--load", "0x6000", payload, "--frames", frames,
                     "--max-instr", "50000000", "--stats", stats)
@@ -179,6 +180,21 @@ path: DB "guest.dat", 0"""
         expected[-1] = expected[-66] = 0xf4
         expected[-2] = expected[-65] = 4
         self.assertEqual(raw, expected)
+
+    def test_flip_mask(self):
+        grid = bytes(4096)
+        points = bytes([10, 10, 0, 1]) + bytes(252)
+        plain = self.work / "plain.bin"
+        plain.write_bytes(grid + points)
+        mask = bytearray(4096)
+        for i in [0, 10 * 64 + 10, 4095]:
+            mask[i] = 1
+        masked = self.work / "masked.bin"
+        masked.write_bytes(grid + points + mask)
+        before, after = self.render(plain), self.render(masked)
+        # Point markers are drawn after the field, so the masked cell under one keeps its marker.
+        self.assertEqual([i for i in range(4096) if before[i] != after[i]], [0, 4095])
+        self.assertEqual((after[0], after[4095]), (0xf4, 0xf4))
 
     def test_present(self):
         frames = self.work / "frames.bin"

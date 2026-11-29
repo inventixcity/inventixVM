@@ -138,6 +138,17 @@ misclassification and does not change the marker. The slate contour traces
 the class-1 side of the threshold at 128. Each output byte packs red in
 bits 7..5, green in 4..2 and blue in 1..0.
 
+An optional 4096-byte mask may follow the records at `0x7100`. Every nonzero
+cell is painted amber, under the point markers. To show where quantization
+changed the decision, append the moons `flips.bin` to the INT8 frame and load
+both at once:
+
+```sh
+cat out/frame_int8.bin out/flips.bin > int8-with-flips.bin
+./inventix --headless --no-host-fs --load 0x6000 int8-with-flips.bin \
+  --frames int8.rgb --stats int8.json examples/field.asm
+```
+
 The guest begins with a jump past the timer word at `0x0040` and the keyboard
 byte at `0x0060`. Both locations can change during execution.
 

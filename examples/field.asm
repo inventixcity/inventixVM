@@ -1,4 +1,7 @@
 ; Draw one 64x64 probability field and its point annotations.
+; Input at 0x6000: 4096 probability bytes, then 64 point records at 0x7000.
+; An optional 4096-byte mask may follow at 0x7100; nonzero cells are painted
+; amber (0xf4) to mark where the INT8 model disagrees with FP32.
 JMP start
 ; Reserve low memory for the timer (0x40) and keyboard (0x60).
 DB "................................"
@@ -75,6 +78,16 @@ contour:
     MOV AX, 0xb6
     MOV [ink], AX
 paint:
+    MOV AX, [cursor]
+    ADD AX, 0x1100
+    PUSH AX
+    POP BX
+    LDBA
+    CMP AX, 0
+    JE store
+    MOV AX, 0xf4
+    MOV [ink], AX
+store:
     MOV AX, [cursor]
     ADD AX, 0x4000
     PUSH AX
