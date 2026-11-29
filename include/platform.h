@@ -4,6 +4,7 @@
 #include "inventix.h"
 
 uint64_t platform_ms(void);
+uint64_t platform_us(void);
 int platform_key(bool wait);
 bool platform_edit(const char *filename);
 Display *display_open(void);

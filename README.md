@@ -92,7 +92,7 @@ Run an assembly file directly:
 | `--no-host-fs` | Deny guest VFS open, close, read and write (INT 0x21 functions 0x3D through 0x40). Each returns AX=5 and sets the E flag. Host-specified program, preload and output files remain available. |
 | `--load ADDR FILE` | Copy one binary file to a decimal or hexadecimal guest address after assembly. The entire file must fit in 64 KiB. |
 | `--max-instr N` | Stop after N retired instructions (zero stops before the first fetch). Budget exhaustion returns success. |
-| `--stats FILE` | Write JSON with `retired_instructions`, `presents`, `exit_reason` and monotonic execution time `wall_ms`. |
+| `--stats FILE` | Write JSON with `retired_instructions`, `presents`, `exit_reason` and monotonic execution time `wall_ms` in milliseconds with microsecond resolution. |
 | `--headless` | Run with an in-memory display on any supported host. |
 | `--frames FILE` | Append one raw 4096-byte RGB332 frame per explicit present in headless mode. |
 | `-j`, `--jit` | **Enable JIT**: Activates the x64 Just-In-Time compiler. |

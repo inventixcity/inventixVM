@@ -26,12 +26,12 @@ static bool preload(VM *vm, uint16_t address, const char *path) {
     return ok;
 }
 
-static bool write_stats(VM *vm, const char *path, uint64_t elapsed) {
+static bool write_stats(VM *vm, const char *path, uint64_t elapsed_us) {
     FILE *f = fopen(path, "w");
     if (!f) { perror(path); return false; }
     int n = fprintf(f, "{\"retired_instructions\":%" PRIu64 ",\"presents\":%" PRIu64
-                    ",\"exit_reason\":\"%s\",\"wall_ms\":%" PRIu64 "}\n",
-                    vm->retired, vm->gpu.presents, vm->exit_reason, elapsed);
+                    ",\"exit_reason\":\"%s\",\"wall_ms\":%.3f}\n",
+                    vm->retired, vm->gpu.presents, vm->exit_reason, elapsed_us / 1000.0);
     if (fclose(f) != 0 || n < 0) { perror(path); return false; }
     return true;
 }
@@ -96,9 +96,9 @@ int main(int argc, char *argv[]) {
         if (!vm->gpu.frames) { perror(frames); goto done; }
     }
 
-    uint64_t start = platform_ms();
+    uint64_t start = platform_us();
     execute(vm);
-    uint64_t elapsed = platform_ms() - start;
+    uint64_t elapsed = platform_us() - start;
     status = vm->exit_code;
     if (stats && !write_stats(vm, stats, elapsed)) status = 1;
     if (vm->budget_set && !strcmp(vm->exit_reason, "max_instr"))

@@ -12,6 +12,12 @@ uint64_t platform_ms(void) {
     return (uint64_t)now.tv_sec * 1000 + now.tv_nsec / 1000000;
 }
 
+uint64_t platform_us(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (uint64_t)now.tv_sec * 1000000 + now.tv_nsec / 1000;
+}
+
 int platform_key(bool wait) {
     struct termios saved;
     if (tcgetattr(STDIN_FILENO, &saved) != 0) return wait ? getchar() : EOF;

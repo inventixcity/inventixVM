@@ -7,6 +7,15 @@ uint64_t platform_ms(void) {
     return GetTickCount64();
 }
 
+uint64_t platform_us(void) {
+    LARGE_INTEGER ticks, hz;
+    QueryPerformanceFrequency(&hz);
+    QueryPerformanceCounter(&ticks);
+    /* Split the division so large tick counts cannot overflow. */
+    return (uint64_t)(ticks.QuadPart / hz.QuadPart) * 1000000 +
+           (uint64_t)(ticks.QuadPart % hz.QuadPart) * 1000000 / hz.QuadPart;
+}
+
 int platform_key(bool wait) {
     return wait || _kbhit() ? _getch() : EOF;
 }
