@@ -15,6 +15,9 @@ void __int(VM *vm, Args a1) {
                     putchar((char)al);
                     fflush(stdout);
                 }
+                else if (ah == 0x01) {
+                    gpu_present(vm);
+                }
                 else if (ah == 0x00) { /* AH = 0x00: Set Video Mode */
                     if (al == 0x13) { /* Mode 13h: 320x200 (Mapped to 64x64 scaled for now) */
                         /* Example: Initialize 64x64 window scaled 4x */

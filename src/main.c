@@ -4,6 +4,7 @@
 
 int main(int argc, char *argv[]) {
     VM *vm = virtualmachine();
+    const char *frame_path = NULL;
     char *file_to_load = NULL;
     if (!vm) return 1; /* Check allocation */
     for (int i = 1; i < argc; i++) {
@@ -14,11 +15,26 @@ int main(int argc, char *argv[]) {
             jit_init(vm);
         } else if (strcmp(argv[i], "-m") == 0 || strcmp(argv[i], "--mmu") == 0) {
             mmu_enable(vm, true);
+        } else if (strcmp(argv[i], "--headless") == 0) {
+            vm->gpu.headless = true;
+        } else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
+            frame_path = argv[++i];
+        } else if (argv[i][0] == '-' || file_to_load) {
+            fprintf(stderr, "Unexpected argument: %s\n", argv[i]);
+            return 1;
         } else {
             file_to_load = argv[i];
         }
     }
     
+    if (frame_path) {
+        if (!vm->gpu.headless) {
+            fprintf(stderr, "--frames requires --headless\n");
+            return 1;
+        }
+        vm->gpu.frames = fopen(frame_path, "ab");
+        if (!vm->gpu.frames) { perror(frame_path); return 1; }
+    }
     if (!file_to_load) {
         /* No file? Launch Professional Shell */
         vm->shell_mode = true;

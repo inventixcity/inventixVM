@@ -197,6 +197,9 @@ typedef struct Display Display;
 typedef struct {
     bool enabled;
     Display *display;
+    bool headless;
+    FILE *frames;
+    uint64_t presents;
 } GPU;
 
 
@@ -242,6 +245,7 @@ int16_t vfs_write(VM *vm, int16_t handle, uint16_t src_addr, uint16_t length);
 /* GPU Prototypes */
 void gpu_init(VM *vm);
 void gpu_update(VM *vm);
+void gpu_present(VM *vm);
 void gpu_close(VM *vm);
 
 int8 map(Opcode o);

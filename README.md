@@ -89,6 +89,8 @@ Run an assembly file directly:
 |------|-------------|
 | `-m`, `--mmu` | **Enable MMU**: Activates paging and virtual memory translation. |
 | `-d`, `--debug` | **Debug Mode**: Starts execution paused in the debugger. |
+| `--headless` | Run with an in-memory display on any supported host. |
+| `--frames FILE` | Append one raw 4096-byte RGB332 frame per explicit present in headless mode. |
 | `-j`, `--jit` | **Enable JIT**: Activates the x64 Just-In-Time compiler. |
 
 **Example: Running with MMU enabled**
@@ -102,6 +104,12 @@ Run an assembly file directly:
 ```
 
 ---
+
+In graphics mode (`AX=0x0013`, `INT 0x10`), draw 64 rows of 64 RGB332
+pixels at `0xA000..0xAFFF`. Set `AH=0x01` and call `INT 0x10` to
+present immediately. Windowed programs also refresh on the hardware timer.
+Only explicit presents append to the headless output, including when the
+next instruction is `HLT`. A new run appends to an existing frame file.
 
 ##  Assembly Language Reference
 
