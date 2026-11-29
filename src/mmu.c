@@ -18,8 +18,6 @@ void mmu_init(VM *vm) {
         vm->mmu.page_table[i].pfn = i;
         vm->mmu.page_table[i].flags = PTE_PRESENT | PTE_RW | PTE_USER;
     }
-    
-    printf("MMU Initialized. Physical Memory: %d bytes\n", PHYS_MEM_SIZE);
 }
 
 void mmu_free(VM *vm) {
