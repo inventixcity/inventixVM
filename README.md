@@ -119,6 +119,28 @@ present immediately. Windowed programs also refresh on the hardware timer.
 Only explicit presents append to the headless output, including when the
 next instruction is `HLT`. A new run appends to an existing frame file.
 
+## Render a classifier frame
+
+Run once per checkpoint, using a fresh output path for a single image.
+
+```sh
+./inventix --headless --no-host-fs --load 0x6000 tests/fixtures/field.bin \
+  --frames field.rgb --max-instr 50000000 --stats field.json examples/field.asm
+```
+
+Use a moons checkpoint such as `frame_00.bin` or `frame_int8.bin` in place of
+the fixture. The first 4096 bytes are class-1 probabilities (0 through 255),
+row-major from the top left. The next 256 bytes at `0x7000` are 64 records
+of four bytes each: x, y, class label and flags. Coordinates range from 0 to 63.
+Bit 0 marks a used slot. Training points are pluses, held-out points (bit 1)
+are crosses, and prediction flips (bit 2) are amber. Bit 3 records a
+misclassification and does not change the marker. The slate contour traces
+the class-1 side of the threshold at 128. Each output byte packs red in
+bits 7..5, green in 4..2 and blue in 1..0.
+
+The guest begins with a jump past the timer word at `0x0040` and the keyboard
+byte at `0x0060`. Both locations can change during execution.
+
 ##  Assembly Language Reference
 
 Inventix uses an Intel-like syntax.

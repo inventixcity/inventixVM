@@ -1,4 +1,5 @@
 """Integration tests for the command-line assembler and VM."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -102,6 +103,39 @@ path: DB "guest.dat", 0"""
             self.run_vm("HLT", "--load", address, payload, expected=1)
         for budget in ["", "-1", "1x", str(2**64)]:
             self.run_vm("HLT", "--max-instr", budget, expected=1)
+
+    def render(self, payload):
+        stats = self.work / "field.json"
+        frames = self.work / "field.rgb"
+        self.run_vm((ROOT / "examples/field.asm").read_text(), "--headless", "--no-host-fs",
+                    "--load", "0x6000", payload, "--frames", frames,
+                    "--max-instr", "50000000", "--stats", stats)
+        counts = json.loads(stats.read_text())
+        self.assertEqual((counts["exit_reason"], counts["presents"]), ("hlt", 1))
+        self.assertTrue(0 < counts["retired_instructions"] < 50000000)
+        raw = frames.read_bytes()
+        self.assertEqual(len(raw), 4096)
+        return raw
+
+    def test_golden_field(self):
+        fixture = ROOT / "tests/fixtures/field.bin"
+        self.assertEqual(fixture.stat().st_size, 4352)
+        raw = self.render(fixture)
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), fixture.with_suffix(".sha256").read_text().strip())
+
+    def test_contour_and_clipped_markers(self):
+        grid = bytes([127] * 32 + [128] * 32) * 64
+        points = bytes([0, 0, 0, 1, 63, 63, 1, 7, 5, 5, 1, 0])
+        fixture = self.work / "edges.bin"
+        fixture.write_bytes(grid + points + bytes(256 - len(points)))
+        raw = self.render(fixture)
+        expected = bytearray((bytes([0x25] * 32 + [0xb6] + [0x25] * 31)) * 64)
+        for i in [0, 1, 64]:
+            expected[i] = 0x9f
+        expected[65] = 4
+        expected[-1] = expected[-66] = 0xf4
+        expected[-2] = expected[-65] = 4
+        self.assertEqual(raw, expected)
 
     def test_present(self):
         frames = self.work / "frames.bin"
