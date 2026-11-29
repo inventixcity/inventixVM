@@ -2,9 +2,7 @@
 #ifndef INVENTIX_H
 #define INVENTIX_H
 
-#define _GNU_SOURCE
 #include <stdio.h>
-#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
@@ -13,12 +11,6 @@
 #include <stdarg.h>
 #include <stdint.h>
 #include <ctype.h>
-
-#ifdef _WIN32
-#include <conio.h>
-#else
-/* Linux compat helpers */
-#endif
 
 #include <stddef.h> 
 typedef uint8_t  int8;
@@ -122,6 +114,7 @@ enum e_opcode {
     /* Indirect stores: [BX] = AX/AL */
     mov_ind_bx_ax = 0x1C,
     mov_ind_bx_al = 0x1D,
+    ldba = 0x21, /* AX = zero-extended byte at [BX] */
 
     /* Load: AX/AL = [Addr] */
     mov_ax_m = 0x1E,
@@ -188,6 +181,7 @@ typedef int8 Program;
 
 
 #define MAX_OPEN_FILES 16
+#define VFS_ACCESS_DENIED 5
 typedef struct {
     FILE *fp;
     bool active;
@@ -196,17 +190,18 @@ typedef struct {
 } FileHandle;
 
 
+typedef struct Display Display;
+#define VIDEO_BASE 0xA000
+#define FRAME_WIDTH 64
+#define FRAME_HEIGHT 64
+#define FRAME_SIZE (FRAME_WIDTH * FRAME_HEIGHT)
+
 typedef struct {
     bool enabled;
-    int width;
-    int height;
-    int scale;
-    uint16_t vram_start;
-   
-    void *hwnd; 
-    void *hdc;
-    void *bmp_info;
-    uint32_t *framebuffer; /* Host 32-bit buffer for display */
+    Display *display;
+    bool headless;
+    FILE *frames;
+    uint64_t presents;
 } GPU;
 
 
@@ -217,6 +212,12 @@ struct s_vm {
     int16 b; /* break/boundary line */
     bool debug_mode;
     bool shell_mode; 
+    bool budget_set;
+    uint64_t max_instr;
+    uint64_t retired;
+    bool faulted;
+    const char *exit_reason;
+    int exit_code;
     bool halted;     
     uint16_t breakpoints[16];
     int bp_count;
@@ -227,11 +228,12 @@ struct s_vm {
 
     
     /* Subsystems */
+    bool no_host_fs;
     FileHandle files[MAX_OPEN_FILES];
     GPU gpu;
 
     /* Hardware Timer */
-    uint32_t last_tick;
+    uint64_t last_tick;
     uint32_t delta_time;
 };
 typedef struct s_vm VM;
@@ -239,6 +241,7 @@ typedef struct s_vm VM;
 /* Function Prototypes */
 VM *virtualmachine(void);
 void execute(VM *vm);
+void vm_stop(VM *vm, const char *reason, int code);
 /* Debugger */
 void debugger_attach(VM *vm);
 
@@ -250,8 +253,9 @@ int16_t vfs_read(VM *vm, int16_t handle, uint16_t dest_addr, uint16_t length);
 int16_t vfs_write(VM *vm, int16_t handle, uint16_t src_addr, uint16_t length);
 
 /* GPU Prototypes */
-void gpu_init(VM *vm, int width, int height, int scale);
+void gpu_init(VM *vm);
 void gpu_update(VM *vm);
+void gpu_present(VM *vm);
 void gpu_close(VM *vm);
 
 int8 map(Opcode o);

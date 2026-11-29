@@ -1,0 +1,47 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: linux / ${{ matrix.cc }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v4
+      - run: make CC=${{ matrix.cc }}
+      - run: make CC=${{ matrix.cc }} test
+
+  sanitizers:
+    runs-on: ubuntu-24.04
+    env:
+      SAN: -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with ASan and UBSan
+        run: make CC=clang CFLAGS="-O1 -g -std=c99 -Wall -Wextra $SAN" LDFLAGS="$SAN"
+      - run: python3 tests/run.py
+
+  windows:
+    name: windows / mingw
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-python
+      - uses: actions/checkout@v4
+      - run: make
+      - run: make test

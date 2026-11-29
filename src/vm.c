@@ -1,11 +1,7 @@
 #include "../include/inventix.h"
 #include "../include/jit.h"
 #include "../include/mmu.h"
-#ifdef _WIN32
-#include <windows.h>
-#else
-#include <time.h>
-#endif
+#include "platform.h"
 
 /* Opcode Map */
 static IM instrmap[] = {
@@ -17,7 +13,7 @@ static IM instrmap[] = {
        {0x09,3,"MOV"},{0x0a,3,"MOV"},{0x0b,3,"MOV"},{0x0c,3,"MOV"},
        {0x0d,3,"MOV"},{0x0e,3,"MOV"},{0x0f,3,"MOV"},
        {0x1C, 1, "MOV_BA"}, {0x1D, 1, "STBA"}, 
-       {0x1E, 3, "MOV"}, {0x1F, 3, "MOV"},
+       {ldba, 1, "LDBA"}, {0x1E, 3, "MOV"}, {0x1F, 3, "MOV"},
        
     { ste, 1, "STE" }, { stg, 1, "STG" }, { stl, 1, "STL" }, { sth, 1, "STH" },
     { cle, 1, "CLE" }, { clg, 1, "CLG" }, { cll, 1, "CLL" }, { clh, 1, "CLH" },
@@ -50,29 +46,23 @@ const char* get_mnemonic(Opcode o) {
     return "???";
 }
 
-void error(VM* vm, Errorcode e) {
-    int exitcode = -1;
-    switch(e) {
-        case ErrSegv:
-            fprintf(stderr, "VM Segmentation fault at IP: 0x%04x\n", IP(vm));
-            break;
-        case ErrInstr:
-            fprintf(stderr, "VM Illegal instruction at IP: 0x%04x\n", IP(vm));
-            break;
-        case SysHlt:
-            fprintf(stderr, "System halted.\n");
-            if (vm->shell_mode) {
-                vm->halted = true;
-                return; /* Return to execute loop, which will break */
-            }
-            exitcode = 0;
-            break;
-        case ErrMem:
-             fprintf(stderr, "VM Memory Error\n");
-             break;
+void vm_stop(VM *vm, const char *reason, int code) {
+    if (vm->halted) return;
+    vm->halted = true;
+    vm->exit_reason = reason;
+    vm->exit_code = code;
+}
+
+void error(VM *vm, Errorcode e) {
+    if (e == SysHlt) {
+        vm_stop(vm, "hlt", 0);
+        return;
     }
-    if (vm) free(vm);
-    exit(exitcode);
+    const char *reason = e == ErrInstr ? "illegal_instruction" :
+                         e == ErrSegv ? "segmentation_fault" : "memory_error";
+    fprintf(stderr, "%s at IP 0x%04x\n", reason, IP(vm));
+    vm->faulted = true;
+    vm_stop(vm, reason, 1);
 }
 
 void execinstr_op(VM *vm, uint8_t opcode) {
@@ -95,9 +85,11 @@ void execinstr_op(VM *vm, uint8_t opcode) {
         case nop: break;
         case hlt: error(vm, SysHlt); break;
         case mov:
-        case mov_bx ... mov_m_dx:
+        case mov_bx: case mov_cx: case mov_dx: case mov_sp:
+        case mov_m_ax: case mov_m_bx: case mov_m_dx:
         case mov_ind_bx_ax:
         case mov_ind_bx_al:
+        case ldba:
         case mov_ax_m:
         case mov_al_m:
         case mov_ax_bx_disp:
@@ -114,6 +106,8 @@ void execinstr_op(VM *vm, uint8_t opcode) {
         case cle: CLR_FLAG(vm, FLAG_E); break;
         case stg: SET_FLAG(vm, FLAG_G); break;
         case clg: CLR_FLAG(vm, FLAG_G); break;
+        case sth: SET_FLAG(vm, FLAG_H); break;
+        case clh: CLR_FLAG(vm, FLAG_H); break;
         case stl: SET_FLAG(vm, FLAG_L); break;
         case cll: CLR_FLAG(vm, FLAG_L); break;
         case push: __push(vm, a1); break;
@@ -143,84 +137,41 @@ void execinstr_op(VM *vm, uint8_t opcode) {
         default: break;
     }
 }
-/* VM Memory Access Wrappers */
-#define MEM_R8(vm, addr) mmu_read8(vm, addr)
-#define MEM_W8(vm, addr, val) mmu_write8(vm, addr, val)
-/* For direct pointer access (DANGEROUS with paging, used for instruction fetch buffer) 
-   We should read opcode byte by byte or block read. 
-   Interpreter optimization: If Paging Disabled, we can use pointer. 
-   If Paging Enabled, instruction fetch must be translated.
-*/
- 
+static void poll_devices(VM *vm) {
+    uint64_t now = platform_ms();
+    if (now - vm->last_tick < 16) return;
+    vm->last_tick = now;
+    mmu_write16(vm, 0x0040, mmu_read16(vm, 0x0040) + 1);
+    if (vm->gpu.enabled) gpu_update(vm);
+    int key = platform_key(false);
+    mmu_write8(vm, 0x0060, key == EOF ? 0 : (uint8_t)key);
+}
+
 void execute(VM *vm) {
-    /* Program *pp; Removed - can't use pointer to linear memory anymore */
-    uint8_t opcode;
-    int size;
-    
-    vm->halted = false; /* Reset halt state */
-
-    if (vm->jit_enabled) printf("JIT Engine Active.\n");
-
-restart_execution:
-    /* JIT currently disabled until updated for MMU */
-    if (vm->jit_enabled && !vm->mmu.enabled) {
-        while(!vm->halted) {
-             /* JIT Dispatch Loop */
-             if (vm->jit_ctx) {
-                 JITContext *ctx = (JITContext*)vm->jit_ctx;
-                 /* Optimize check: Only compile if not in cache map or block not exists */
-                 
-                 /* Quick lookup - maybe unsafe if map is simple array.
-                    ctx->cache is jit_func[65536]. */
-                 jit_func f = ctx->cache[IP(vm)];
-
-                 if (!f) {
-                     f = jit_compile(vm, IP(vm));
-                 }
-                 
-                 if (f) {
-                     /* Execute JIT Block */
-                     f(vm);
-                     
-                     /* JIT block returns. It might have halted or requested fallback. */
-                     if (vm->halted) {
-                         break;
-                     }
-                     if (IP(vm) >= 0x10000) { error(vm, ErrSegv); break; }
-                 } else {
-                     /* JIT Compilation Failed (Instruction not supported), use interpreter for one step */
-                     goto interpret_step;
-                 }
-             } else {
-                 goto interpret;
-             }
-             
-             /* Poll Interupts / Timer every N loops? */
-              {
-                 uint32_t now = GetTickCount();
-                 if (now - vm->last_tick >= 16) { 
-                     vm->last_tick = now;
-                     mmu_write16(vm, 0x0040, mmu_read16(vm, 0x0040) + 1);
-                     if (vm->gpu.enabled) gpu_update(vm);
-                     if (_kbhit()) { mmu_write8(vm, 0x0060, (uint8_t)_getch()); } 
-                     else { mmu_write8(vm, 0x0060, 0); }
-                 }
+    vm->halted = false;
+    vm->faulted = false;
+    vm->exit_reason = "hlt";
+    vm->exit_code = 0;
+    vm->retired = 0;
+    vm->gpu.presents = 0;
+    vm->last_tick = platform_ms();
+    while (!vm->halted) {
+        if (vm->budget_set && vm->retired == vm->max_instr) {
+            vm_stop(vm, "max_instr", 0);
+            break;
+        }
+        if (vm->jit_enabled && !vm->mmu.enabled && !vm->debug_mode && !vm->bp_count) {
+            JITContext *ctx = vm->jit_ctx;
+            jit_func block = ctx->cache[IP(vm)];
+            if (!block) block = jit_compile(vm, IP(vm));
+            if (block) {
+                block(vm);
+                if (!vm->halted) poll_devices(vm);
+                continue;
             }
         }
-        return;
-    }
-
-interpret_step:
-        /* Check JIT Fallback Entry */
-        opcode = MEM_R8(vm, IP(vm));
-        size = map((Opcode)opcode);
-
-interpret:
-    /* Loop uses manual fetch */
-    while(!vm->halted) {
-        opcode = MEM_R8(vm, IP(vm));
-        size = map((Opcode)opcode);
-        
+        uint8_t opcode = mmu_read8(vm, IP(vm));
+        int size = map((Opcode)opcode);
         /* Debug Check */
         if (vm->debug_mode) {
             debugger_attach(vm);
@@ -235,48 +186,14 @@ interpret:
             }
         }
         
-        /* Redundant sizing, but safe */
-        if (size == 0) { error(vm, ErrInstr); break; }
-
+        if (vm->halted) break;
+        if (!size) { error(vm, ErrInstr); break; }
         IP(vm) += size;
-        
-        /* Need to fetch args manually since we don't have linear memory pointer 'pp' */
-        /* But 'execinstr_op' (not yet implemented) needs to know operands. */
-        /* Let's implement fetch_args logic here or inside execinstr_op */
-         
         execinstr_op(vm, opcode);
-        
-        /* 
-           Since instruction handlers modify IP (JMP, RET), we simply continue. 
-           We don't need to manually update 'pp' pointer because we fetch by IP every loop. 
-        */
-
-        /* --- Hardware Timer (60Hz Sync Limit & Memory Update) --- */
-        {
-             uint32_t now = GetTickCount();
-             if (now - vm->last_tick >= 16) { /* ~60Hz */
-                 vm->last_tick = now;
-                 mmu_write16(vm, 0x0040, mmu_read16(vm, 0x0040) + 1); /* Increment Timer at 0x0040 */
-                 
-                 /* Update GPU Frame if enabled */
-                 if (vm->gpu.enabled) gpu_update(vm);
-                 
-                 /* --- Memory Mapped Input --- */
-                 if (_kbhit()) {
-                     int ch = _getch();
-                     mmu_write8(vm, 0x0060, (uint8_t)ch);
-                 } else {
-                     mmu_write8(vm, 0x0060, 0);
-                 }
-             }
-        }
-        
-        if (vm->jit_enabled && !vm->debug_mode) {
-             goto restart_execution;
-        }
+        if (!vm->faulted) vm->retired++;
+        if (!vm->halted) poll_devices(vm);
     }
 }
-
 
 /* Initialize subsystem pointers if needed */
 void __vm_init_subsystems(VM* vm) {
@@ -285,7 +202,7 @@ void __vm_init_subsystems(VM* vm) {
     /* GPU init is deferred until mode set or explicit enable */
     vm->gpu.enabled = false;
     
-    vm->last_tick = GetTickCount(); /* Windows specific implementation */
+    vm->last_tick = platform_ms();
 }
 
 VM *virtualmachine() {

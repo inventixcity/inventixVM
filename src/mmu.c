@@ -18,8 +18,6 @@ void mmu_init(VM *vm) {
         vm->mmu.page_table[i].pfn = i;
         vm->mmu.page_table[i].flags = PTE_PRESENT | PTE_RW | PTE_USER;
     }
-    
-    printf("MMU Initialized. Physical Memory: %d bytes\n", PHYS_MEM_SIZE);
 }
 
 void mmu_free(VM *vm) {
@@ -36,7 +34,6 @@ void mmu_enable(VM *vm, bool enable) {
 }
 
 void mmu_map_page(VM *vm, uint8_t vpn, uint32_t pfn, uint16_t flags) {
-    if (vpn >= MAX_PAGES) return;
     vm->mmu.page_table[vpn].pfn = pfn;
     vm->mmu.page_table[vpn].flags = flags;
 }

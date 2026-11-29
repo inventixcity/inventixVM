@@ -50,7 +50,7 @@ static int disassemble_at(VM *vm, uint16_t addr, char *buffer) {
             case 0x50: sprintf(op_detail, "AX, %d", arg); break; /* SHL */
             case 0x51: sprintf(op_detail, "AX, %d", arg); break; /* SHR */
             
-            case 0x10: /* PUSH */
+            case push:
                /* PUSH logic: 0=AX, 1=BX etc */
                /* But 'push' opcode (0x10) map size is 3? */
                /* instructions.c: __push(vm, a1). switch(a1)... */
@@ -61,7 +61,7 @@ static int disassemble_at(VM *vm, uint16_t addr, char *buffer) {
                else sprintf(op_detail, "0x%04X", arg);
                break;
                
-            case 0x11: /* POP */
+            case pop:
                if (arg == 0) strcpy(op_detail, "AX");
                else if (arg == 1) strcpy(op_detail, "BX");
                else if (arg == 2) strcpy(op_detail, "CX");
@@ -147,7 +147,8 @@ void debugger_attach(VM *vm) {
             return;
         }
         else if (strcmp(cmd, "q") == 0 || strcmp(cmd, "quit") == 0 || strcmp(cmd, "exit") == 0) {
-            exit(0);
+            vm_stop(vm, "debugger_quit", 0);
+            return;
         }
         else if (strcmp(cmd, "h") == 0 || strcmp(cmd, "help") == 0 || strcmp(cmd, "?") == 0) {
             printf("Commands:\n");

@@ -1,10 +1,19 @@
 #include "../include/inventix.h"
 #include "../include/mmu.h"
 
+static bool push_word(VM *vm, uint16_t val) {
+    if (SP(vm) < 2) {
+        error(vm, ErrInstr);
+        return false;
+    }
+    mmu_write16(vm, SP(vm) - 2, val);
+    if (vm->faulted) return false;
+    SP(vm) -= 2;
+    return true;
+}
+
 void __push(VM *vm, Args a1) {
-    int16 val = 0;
-    if (SP(vm) < 2) error(vm, ErrInstr); // overflow protection (stack grows down)
-    
+    int16 val;
     switch (a1) {
         case 0x00: val = AX(vm); break;
         case 0x01: val = BX(vm); break;
@@ -13,14 +22,14 @@ void __push(VM *vm, Args a1) {
         default:   val = a1; break; // Immediate push
     }
     
-    SP(vm) -= 2;
-    mmu_write16(vm, SP(vm), val);
+    push_word(vm, val);
 }
 
 void __pop(VM *vm, Args a1) {
-    if (SP(vm) > 0xfffd) error(vm, ErrInstr); // underflow
+    if (SP(vm) > 0xfffd) { error(vm, ErrInstr); return; } // underflow
     
     int16 val = mmu_read16(vm, SP(vm));
+    if (vm->faulted) return;
     SP(vm) += 2;
 
     switch (a1) {
@@ -57,6 +66,9 @@ void __mov(VM *vm, Opcode opcode, Args a1) {
             mmu_write8(vm, BX(vm), (uint8_t)(AX(vm) & 0xFF));
             break;
 
+        case ldba:
+            AX(vm) = mmu_read8(vm, BX(vm));
+            break;
         case mov_ax_m:
             AX(vm) = mmu_read16(vm, (uint16_t)a1);
             break;
@@ -89,14 +101,14 @@ void __math(VM *vm, Opcode op, Args a1) {
     switch(op) {
         case add: AX(vm) += a1; break;
         case sub: AX(vm) -= a1; break;
-        case mul: AX(vm) *= a1; break;
+        case mul: AX(vm) = (uint16_t)((uint32_t)AX(vm) * a1); break;
         case div_op: if(a1!=0) AX(vm) /= a1; else error(vm, ErrInstr); break; 
         case and_op: AX(vm) &= a1; break;
         case or_op:  AX(vm) |= a1; break;
         case xor_op: AX(vm) ^= a1; break;
         case not_op: AX(vm) = ~AX(vm); break;
-        case shl: AX(vm) <<= a1; break;
-        case shr: AX(vm) >>= a1; break;
+        case shl: AX(vm) = a1 < 16 ? (uint16_t)((uint32_t)AX(vm) << a1) : 0; break;
+        case shr: AX(vm) = a1 < 16 ? AX(vm) >> a1 : 0; break;
         default: break;
     }
     
@@ -119,21 +131,18 @@ void __jmp(VM *vm, Opcode op, Args a1) {
         case jg:  jump = IS_FLAG(vm, FLAG_G); break;
         case jl:  jump = IS_FLAG(vm, FLAG_L); break;
         case call:
-            __push(vm, IP(vm)); 
-            jump = true;
+            jump = push_word(vm, IP(vm));
             break;
         default: break;
     }
     
-    if (jump) {
-        if (a1 >= 0xFFFF) error(vm, ErrSegv); 
-        IP(vm) = a1;
-    }
+    if (jump) IP(vm) = a1;
 }
 
 void __ret(VM *vm) {
-    if (SP(vm) > 0xfffd) error(vm, ErrInstr); 
+    if (SP(vm) > 0xfffd) { error(vm, ErrInstr); return; } 
     int16 val = mmu_read16(vm, SP(vm));
+    if (vm->faulted) return;
     SP(vm) += 2;
     IP(vm) = val;
 }

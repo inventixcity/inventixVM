@@ -1,5 +1,6 @@
 #include "../include/inventix.h"
 #include "../include/mmu.h"
+#include "platform.h"
 
 /* Interrupts */
 void __int(VM *vm, Args a1) {
@@ -14,11 +15,14 @@ void __int(VM *vm, Args a1) {
                     putchar((char)al);
                     fflush(stdout);
                 }
+                else if (ah == 0x01) {
+                    gpu_present(vm);
+                }
                 else if (ah == 0x00) { /* AH = 0x00: Set Video Mode */
                     if (al == 0x13) { /* Mode 13h: 320x200 (Mapped to 64x64 scaled for now) */
                         /* Example: Initialize 64x64 window scaled 4x */
                         if (!vm->gpu.enabled) {
-                            gpu_init(vm, 64, 64, 8);
+                            gpu_init(vm);
                         }
                     } 
                     else if (al == 0x03) { /* Text Mode (Close Graphics) */
@@ -33,19 +37,9 @@ void __int(VM *vm, Args a1) {
         case 0x16: /* Keyboard Services */
             /* AH = 00h: Read Char */
             if ((AX(vm) >> 8) == 0x00) {
-                #ifdef _WIN32
-                int c = _getch();
-                if (c == 3) { /* Ctrl+C */
-                    printf("\n[Terminated]\n");
-                    exit(0);
-                }
-                /* Handle Enter key mapping if needed (Windows returns \r (13)) */
-                /* AL = ASCII Char */
+                int c = platform_key(true);
+                if (c == 3) { vm_stop(vm, "interrupted", 0); break; }
                 AX(vm) = (AX(vm) & 0xFF00) | (c & 0xFF);
-                #else
-                int c = getchar();
-                AX(vm) = (AX(vm) & 0xFF00) | (c & 0xFF);
-                #endif
             }
             break;
 
@@ -54,6 +48,11 @@ void __int(VM *vm, Args a1) {
                 uint8_t ah = (AX(vm) >> 8);
                 uint8_t al = (AX(vm) & 0xFF);
                 
+                if (vm->no_host_fs && ah >= 0x3D && ah <= 0x40) {
+                    SET_FLAG(vm, FLAG_E);
+                    AX(vm) = VFS_ACCESS_DENIED;
+                    break;
+                }
                 if (ah == 0x09) { /* AH = 0x09: Print string 0-terminated at DX */
                     uint16_t addr = DX(vm);
                     char c;
@@ -64,8 +63,7 @@ void __int(VM *vm, Args a1) {
                 } 
                 else if (ah == 0x4C) { /* AH = 0x4C: Exit with AL */
                     printf("\nProgram exited with code %d\n", al);
-                    gpu_close(vm); /* Ensure window closed */
-                    exit(al);
+                    vm_stop(vm, "guest_exit", al);
                 }
                 /* --- VFS Calls --- */
                 else if (ah == 0x3D) { /* Open File. DS:DX=Filename (ASCIIZ), AL=Mode */

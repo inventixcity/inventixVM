@@ -20,7 +20,7 @@ This project implements a complete computer architecture stack, from a custom by
     *   **Protection**: Hardware-level Read/Write/Execute permission enforcement.
 
 ###  Performance
-*   **JIT Compiler**: Experimental Just-In-Time compiler capable of translating Inventix bytecode into native x64 machine code for near-native execution speed.
+*   **JIT Compiler**: Experimental Windows x64 backend for a subset of the instruction set. Other hosts use the interpreter.
     *   *Note: JIT is currently mutually exclusive with active Paging.*
 
 ###  Peripherals & System
@@ -29,7 +29,7 @@ This project implements a complete computer architecture stack, from a custom by
 *   **Interrupt System**: Software interrupts for system calls (`INT 0x21` DOS-like services, `INT 0x10` Video, `INT 0x16` Keyboard).
 
 ###  Developer Tools
-*   **Integrated Assembler**: Built-in two-pass assembler supporting labels, `DB` data directives, and macros.
+*   **Integrated Assembler**: Built-in two-pass assembler supporting labels and `DB` data directives.
 *   **Professional Shell**: Interactive REPL environment for coding, assembling, and managing VM state.
 *   **Debugger**: Full-featured symbolic debugger with:
     *   Breakpoints (`b <addr>`)
@@ -43,7 +43,7 @@ This project implements a complete computer architecture stack, from a custom by
 
 ### Prerequisites
 *   GCC Compiler (MinGW for Windows or standard GCC for Linux/macOS).
-*   Make (optional, Makefile provided).
+*   GNU Make. Windows uses MinGW-w64 and GDI. Linux and macOS use a POSIX clock and terminal input. The graphical window is available on Windows.
 
 ### Compilation
 The project includes a `Makefile` for easy compilation.
@@ -89,6 +89,12 @@ Run an assembly file directly:
 |------|-------------|
 | `-m`, `--mmu` | **Enable MMU**: Activates paging and virtual memory translation. |
 | `-d`, `--debug` | **Debug Mode**: Starts execution paused in the debugger. |
+| `--no-host-fs` | Deny guest VFS open, close, read and write (INT 0x21 functions 0x3D through 0x40). Each returns AX=5 and sets the E flag. Host-specified program, preload and output files remain available. |
+| `--load ADDR FILE` | Copy one binary file to a decimal or hexadecimal guest address after assembly. The entire file must fit in 64 KiB. |
+| `--max-instr N` | Stop after N retired instructions (zero stops before the first fetch). Budget exhaustion returns success. |
+| `--stats FILE` | Write JSON with `retired_instructions`, `presents`, `exit_reason` and monotonic execution time `wall_ms` in milliseconds with microsecond resolution. |
+| `--headless` | Run with an in-memory display on any supported host. |
+| `--frames FILE` | Append one raw 4096-byte RGB332 frame per explicit present in headless mode. |
 | `-j`, `--jit` | **Enable JIT**: Activates the x64 Just-In-Time compiler. |
 
 **Example: Running with MMU enabled**
@@ -103,6 +109,49 @@ Run an assembly file directly:
 
 ---
 
+A budget or stats file selects the interpreter for exact accounting. A completed
+`HLT` or guest exit counts as one instruction. Common exit reasons are `hlt`,
+`guest_exit`, `max_instr` and `illegal_instruction`.
+
+In graphics mode (`AX=0x0013`, `INT 0x10`), draw 64 rows of 64 RGB332
+pixels at `0xA000..0xAFFF`. Set `AH=0x01` and call `INT 0x10` to
+present immediately. Windowed programs also refresh on the hardware timer.
+Only explicit presents append to the headless output, including when the
+next instruction is `HLT`. A new run appends to an existing frame file.
+
+## Render a classifier frame
+
+Run once per checkpoint, using a fresh output path for a single image.
+
+```sh
+./inventix --headless --no-host-fs --load 0x6000 tests/fixtures/field.bin \
+  --frames field.rgb --max-instr 50000000 --stats field.json examples/field.asm
+```
+
+Use a moons checkpoint such as `frame_00.bin` or `frame_int8.bin` in place of
+the fixture. The first 4096 bytes are class-1 probabilities (0 through 255),
+row-major from the top left. The next 256 bytes at `0x7000` are 64 records
+of four bytes each: x, y, class label and flags. Coordinates range from 0 to 63.
+Bit 0 marks a used slot. Training points are pluses, held-out points (bit 1)
+are crosses, and prediction flips (bit 2) are amber. Bit 3 records a
+misclassification and does not change the marker. The slate contour traces
+the class-1 side of the threshold at 128. Each output byte packs red in
+bits 7..5, green in 4..2 and blue in 1..0.
+
+An optional 4096-byte mask may follow the records at `0x7100`. Every nonzero
+cell is painted amber, under the point markers. To show where quantization
+changed the decision, append the moons `flips.bin` to the INT8 frame and load
+both at once:
+
+```sh
+cat out/frame_int8.bin out/flips.bin > int8-with-flips.bin
+./inventix --headless --no-host-fs --load 0x6000 int8-with-flips.bin \
+  --frames int8.rgb --stats int8.json examples/field.asm
+```
+
+The guest begins with a jump past the timer word at `0x0040` and the keyboard
+byte at `0x0060`. Both locations can change during execution.
+
 ##  Assembly Language Reference
 
 Inventix uses an Intel-like syntax.
@@ -110,17 +159,19 @@ Inventix uses an Intel-like syntax.
 **Data Movement**
 ```asm
 MOV AX, 0x1234      ; Immediate to Register
-MOV BX, AX          ; Register to Register
+PUSH AX             ; Copy a register through the stack
+POP BX
 MOV [0x1000], AX    ; Register to Memory (Direct)
 MOV AX, [BX]        ; Memory to Register (Indirect)
+LDBA                ; Zero-extend the byte at [BX] into AX, preserving flags
 STBA                ; Store AL to [BX] (Special Op)
 ```
 
 **Arithmetic & Logic**
 ```asm
 ADD AX, 10
-SUB BX, CX
-MUL DX              ; AX = AX * DX
+SUB AX, 2
+MUL AX, 3           ; AX = AX * 3
 CMP AX, 0
 ```
 
