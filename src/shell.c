@@ -1,6 +1,7 @@
 #include "../include/inventix.h"
 #include "../include/jit.h"
 #include "../include/mmu.h"
+#include "platform.h"
 
 #define MAX_SOURCE_LINES 1024
 #define MAX_LINE_LEN 256
@@ -74,17 +75,6 @@ void shell_mem(VM *vm, int addr) {
         printf("\n");
         addr += 16;
     }
-}
-
-/* Helper to edit host file */
-void shell_host_edit(const char *filename) {
-    char cmd[512];
-#ifdef _WIN32
-    sprintf(cmd, "notepad.exe %s", filename);
-#else
-    sprintf(cmd, "nano %s", filename); /* Fallback for unix */
-#endif
-    system(cmd);
 }
 
 void shell_clear() {
@@ -243,7 +233,9 @@ void shell_repl(VM *vm) {
                  if (arg) shell_mem(vm, (int)strtol(arg, NULL, 16)); else printf("Usage: .mem <hexaddr>\n");
             }
             else if (strcmp(cmd, ".edit") == 0) {
-                if (arg) shell_host_edit(arg); else printf("Usage: .edit <file>\n");
+                if (arg) {
+                    if (!platform_edit(arg)) fprintf(stderr, "Editor failed.\n");
+                } else printf("Usage: .edit <file>\n");
             }
             else if (strcmp(cmd, ".load") == 0) {
                 if (arg) shell_load(arg); else printf("Usage: .load <file>\n");

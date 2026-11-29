@@ -5,6 +5,7 @@
 
 uint64_t platform_ms(void);
 int platform_key(bool wait);
+bool platform_edit(const char *filename);
 Display *display_open(void);
 bool display_blit(Display *display, const uint8_t pixels[FRAME_SIZE]);
 void display_close(Display *display);

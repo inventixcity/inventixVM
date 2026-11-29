@@ -1,6 +1,7 @@
 #include "platform.h"
 #include <windows.h>
 #include <conio.h>
+#include <process.h>
 
 uint64_t platform_ms(void) {
     return GetTickCount64();
@@ -8,6 +9,14 @@ uint64_t platform_ms(void) {
 
 int platform_key(bool wait) {
     return wait || _kbhit() ? _getch() : EOF;
+}
+
+bool platform_edit(const char *filename) {
+    /* The Windows CRT passes one command line to the child. */
+    char quoted[260];
+    if (strchr(filename, '"') || strlen(filename) + 3 > sizeof(quoted)) return false;
+    snprintf(quoted, sizeof(quoted), "\"%s\"", filename);
+    return _spawnlp(_P_WAIT, "notepad.exe", "notepad.exe", quoted, NULL) == 0;
 }
 
 struct Display {

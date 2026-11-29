@@ -1,5 +1,7 @@
 #include "platform.h"
 #include <poll.h>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <termios.h>
 #include <time.h>
 #include <unistd.h>
@@ -26,6 +28,18 @@ int platform_key(bool wait) {
         result = key;
     tcsetattr(STDIN_FILENO, TCSANOW, &saved);
     return result;
+}
+
+bool platform_edit(const char *filename) {
+    extern char **environ;
+    char *args[] = {"nano", "--", (char *)filename, NULL};
+    pid_t child;
+    if (posix_spawnp(&child, args[0], NULL, NULL, args, environ) != 0) return false;
+    int status;
+    while (waitpid(child, &status, 0) < 0) {
+        if (errno != EINTR) return false;
+    }
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }
 
 Display *display_open(void) {
