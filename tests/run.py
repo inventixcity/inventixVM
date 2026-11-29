@@ -62,6 +62,49 @@ INT 0x21"""
                            text=True, timeout=5)
         self.assertIn("> 0000: LDBA", r.stdout)
 
+    def test_arithmetic_and_flags(self):
+        for expression, value in [("ADD AX, 1", 0), ("SUB AX, 2", 65533),
+                                  ("MUL AX, 65535", 1), ("DIV AX, 255", 257),
+                                  ("AND AX, 3", 3), ("XOR AX, 65535", 0),
+                                  ("SHL AX, 16", 0), ("SHR AX, 15", 1), ("NOT", 0)]:
+            with self.subTest(expression=expression):
+                branch = "JNE" if value == 0 else "JE"
+                source = f"""MOV AX, 65535
+CMP AX, 65535
+{expression}
+{branch} fail
+CMP AX, {value}
+JNE fail
+HLT
+fail: MOV AX, 0x4c01
+INT 0x21"""
+                for options in [[], ["--jit"]]:
+                    self.run_vm(source, *options)
+
+    def test_stack_and_branches(self):
+        # A CALL at zero pushes return address 3, also the encoded DX selector.
+        self.run_vm("""CALL outer
+HLT
+outer: MOV AX, 0xfffe
+PUSH AX
+CALL inner
+POP BX
+PUSH BX
+POP AX
+CMP AX, -1
+JL ok
+fail: MOV AX, 0x4c01
+INT 0x21
+ok: RET
+inner: MOV AX, 9
+CMP AX, 2
+JG ok
+JMP fail""", "--max-instr", "50", "--stats", "stack.json")
+        self.assertEqual(json.loads((self.work / "stack.json").read_text())["exit_reason"], "hlt")
+        for source in ["POP BX", "RET", "MOV SP, 1\nPUSH DX", "MOV SP, 1\nCALL 0"]:
+            self.run_vm(source, expected=1)
+        self.run_vm("JMP 0xffff", "--jit", expected=1)
+
     def test_budget_and_stats(self):
         stats = self.work / "stats.json"
         for source, budget, retired, reason, code in [
