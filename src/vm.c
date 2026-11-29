@@ -13,7 +13,7 @@ static IM instrmap[] = {
        {0x09,3,"MOV"},{0x0a,3,"MOV"},{0x0b,3,"MOV"},{0x0c,3,"MOV"},
        {0x0d,3,"MOV"},{0x0e,3,"MOV"},{0x0f,3,"MOV"},
        {0x1C, 1, "MOV_BA"}, {0x1D, 1, "STBA"}, 
-       {0x1E, 3, "MOV"}, {0x1F, 3, "MOV"},
+       {ldba, 1, "LDBA"}, {0x1E, 3, "MOV"}, {0x1F, 3, "MOV"},
        
     { ste, 1, "STE" }, { stg, 1, "STG" }, { stl, 1, "STL" }, { sth, 1, "STH" },
     { cle, 1, "CLE" }, { clg, 1, "CLG" }, { cll, 1, "CLL" }, { clh, 1, "CLH" },
@@ -89,6 +89,7 @@ void execinstr_op(VM *vm, uint8_t opcode) {
         case mov_m_ax: case mov_m_bx: case mov_m_dx:
         case mov_ind_bx_ax:
         case mov_ind_bx_al:
+        case ldba:
         case mov_ax_m:
         case mov_al_m:
         case mov_ax_bx_disp:

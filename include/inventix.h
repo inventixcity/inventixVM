@@ -114,6 +114,7 @@ enum e_opcode {
     /* Indirect stores: [BX] = AX/AL */
     mov_ind_bx_ax = 0x1C,
     mov_ind_bx_al = 0x1D,
+    ldba = 0x21, /* AX = zero-extended byte at [BX] */
 
     /* Load: AX/AL = [Addr] */
     mov_ax_m = 0x1E,

@@ -130,6 +130,7 @@ PUSH AX             ; Copy a register through the stack
 POP BX
 MOV [0x1000], AX    ; Register to Memory (Direct)
 MOV AX, [BX]        ; Memory to Register (Indirect)
+LDBA                ; Zero-extend the byte at [BX] into AX, preserving flags
 STBA                ; Store AL to [BX] (Special Op)
 ```
 

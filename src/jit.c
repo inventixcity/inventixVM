@@ -220,6 +220,7 @@ jit_func jit_compile(VM *vm, uint16_t start_addr) {
                 EMIT_U8(0x66); EMIT_U8(0x45); EMIT_U8(0x89); EMIT_U8(0x04); EMIT_U8(0x11); /* [r9+rdx] */
                 break;
 
+            case ldba: /* MMU byte load runs in the interpreter. */
             default:
                 /* Fallback to interpreter for complex/unimplemented ops */
                 if (instructions_compiled == 0) {

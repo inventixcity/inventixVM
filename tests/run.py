@@ -41,6 +41,26 @@ HLT"""
             with self.subTest(source=source[:32]):
                 self.assertIn("Assembly error on line", self.run_vm(source, expected=1).stderr)
 
+    def test_indirect_byte_load(self):
+        source = """MOV AX, 0xffff
+MOV BX, 0xffff
+STBA
+CMP AX, 0xffff
+LDBA
+JNE fail
+CMP AX, 255
+JNE fail
+HLT
+fail: MOV AX, 0x4c01
+INT 0x21"""
+        for options in [[], ["--mmu"], ["--jit"]]:
+            self.run_vm(source, *options)
+        program = self.work / "debug.asm"
+        program.write_text("LDBA\nHLT")
+        r = subprocess.run([VM, "--debug", program], input="q\n", capture_output=True,
+                           text=True, timeout=5)
+        self.assertIn("> 0000: LDBA", r.stdout)
+
     def test_budget_and_stats(self):
         stats = self.work / "stats.json"
         for source, budget, retired, reason, code in [

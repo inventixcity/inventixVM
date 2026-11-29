@@ -57,6 +57,9 @@ void __mov(VM *vm, Opcode opcode, Args a1) {
             mmu_write8(vm, BX(vm), (uint8_t)(AX(vm) & 0xFF));
             break;
 
+        case ldba:
+            AX(vm) = mmu_read8(vm, BX(vm));
+            break;
         case mov_ax_m:
             AX(vm) = mmu_read16(vm, (uint16_t)a1);
             break;
