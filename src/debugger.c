@@ -46,6 +46,8 @@ static int disassemble_at(VM *vm, uint16_t addr, char *buffer) {
             case 0x61: sprintf(op_detail, "AX, [SP + %d]", arg); break;
             case 0x62: sprintf(op_detail, "[BX + %d], AX", arg); break;
             case 0x63: sprintf(op_detail, "[SP + %d], AX", arg); break;
+            case ldb_bx_disp: sprintf(op_detail, "AX, [BX + %d]", arg); break;
+            case stb_bx_disp: sprintf(op_detail, "[BX + %d], AL", arg); break;
 
             case 0x50: sprintf(op_detail, "AX, %d", arg); break; /* SHL */
             case 0x51: sprintf(op_detail, "AX, %d", arg); break; /* SHR */

@@ -126,6 +126,15 @@ static bool move(Assembly *a, char *dst, char *src, Opcode *op, uint16_t *v) {
     return value(a, src, v);
 }
 
+/* LDB AX, [BX+disp] and STB [BX+disp], AL; the displacement defaults to 0. */
+static bool byte_move(Assembly *a, Opcode op, char *dst, char *src, uint16_t *v) {
+    char *reg_operand = op == ldb_bx_disp ? dst : src;
+    char *mem_operand = op == ldb_bx_disp ? src : dst;
+    int base;
+    if (strcasecmp(reg_operand, op == ldb_bx_disp ? "AX" : "AL")) return false;
+    return *mem_operand == '[' && memory(a, mem_operand, &base, v) && base == 1;
+}
+
 static bool instruction(Assembly *a, char *mn, char *args) {
     Opcode op = 0;
     for (int i = 1; i <= UINT8_MAX; i++) {
@@ -156,6 +165,8 @@ static bool instruction(Assembly *a, char *mn, char *args) {
     uint16_t v = 0;
     if (op == mov) {
         if (!second || !move(a, args, second, &op, &v)) return false;
+    } else if (op == ldb_bx_disp || op == stb_bx_disp) {
+        if (!second || !byte_move(a, op, args, second, &v)) return false;
     } else if (op == push || op == pop) {
         int r = reg(args);
         if (second || r == 4) return false;

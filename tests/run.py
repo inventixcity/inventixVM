@@ -62,6 +62,56 @@ INT 0x21"""
                            text=True, timeout=5)
         self.assertIn("> 0000: LDBA", r.stdout)
 
+    def test_displaced_byte_access(self):
+        # BX + disp wraps at 0xFFFF in both directions. The STB lands on the
+        # opcode at 0 and leaves the 0xff after it, so AH was not stored.
+        source = """MOV BX, 0xffff
+MOV AX, 0x12ab
+STB [BX+1], AL
+MOV AX, [0]
+CMP AX, 0xffab
+JNE fail
+MOV BX, 2
+MOV AX, 0x3456
+STB [BX+0xfffd], AL
+MOV BX, 0
+LDB AX, [BX+0xffff]
+CMP AX, 0x56
+JNE fail
+MOV AX, 0xffff
+CMP AX, 0xffff
+MOV BX, data
+LDB AX, [BX + 1]
+JNE fail
+CMP AX, 0xfe
+JNE fail
+MOV BX, data
+ADD AX, 0
+LDB AX, [BX]
+JE fail
+CMP AX, 0xc8
+JNE fail
+MOV BX, data
+LDB AX, [BX-1]
+HLT
+fail: MOV AX, 0x4c01
+INT 0x21
+data: DB 0xc8, 0xfe"""
+        for options in [[], ["--mmu"], ["--jit"]]:
+            with self.subTest(options=options):
+                self.run_vm(source.replace("LDB AX, [BX-1]\n", ""), *options)
+        self.assertIn("Assembly error on line 28", self.run_vm(source, expected=1).stderr)
+        for bad in ["LDB AL, [BX]", "LDB AX, [SP+1]", "LDB AX, [0x10]", "LDB AX, BX",
+                    "STB [BX], AX", "STB [SP], AL", "STB [BX+]", "STB AL, [BX]"]:
+            with self.subTest(source=bad):
+                self.assertIn("Assembly error on line", self.run_vm(bad, expected=1).stderr)
+        program = self.work / "debug.asm"
+        program.write_text("LDB AX, [BX+0xffff]\nSTB [BX+64], AL\nHLT")
+        r = subprocess.run([VM, "--debug", program], input="q\n", capture_output=True,
+                           text=True, timeout=5)
+        self.assertIn("> 0000: LDB  AX, [BX + 65535]", r.stdout)
+        self.assertIn("  0003: STB  [BX + 64], AL", r.stdout)
+
     def test_arithmetic_and_flags(self):
         for expression, value in [("ADD AX, 1", 0), ("SUB AX, 2", 65533),
                                   ("MUL AX, 65535", 1), ("DIV AX, 255", 257),

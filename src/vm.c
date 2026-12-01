@@ -24,7 +24,8 @@ static IM instrmap[] = {
 
     { shl, 3, "SHL" }, { shr, 3, "SHR" },
     { mov_ax_bx_disp, 3, "MOV" }, { mov_ax_sp_disp, 3, "MOV" }, /* 3 bytes: Op + Imm16 Displ */
-    { mov_bx_disp_ax, 3, "MOV" }, { mov_sp_disp_ax, 3, "MOV" }
+    { mov_bx_disp_ax, 3, "MOV" }, { mov_sp_disp_ax, 3, "MOV" },
+    { ldb_bx_disp, 3, "LDB" }, { stb_bx_disp, 3, "STB" }
 };
 #define IMs (sizeof(instrmap) / sizeof(struct s_instrmap))
 
@@ -96,6 +97,8 @@ void execinstr_op(VM *vm, uint8_t opcode) {
         case mov_ax_sp_disp:
         case mov_bx_disp_ax:
         case mov_sp_disp_ax:
+        case ldb_bx_disp:
+        case stb_bx_disp:
             __mov(vm, op, a1);
             break;
         case shl:
