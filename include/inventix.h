@@ -146,6 +146,8 @@ enum e_opcode {
     mov_ax_sp_disp = 0x61, /* MOV AX, [SP + imm16] */
     mov_bx_disp_ax = 0x62, /* MOV [BX + imm16], AX */
     mov_sp_disp_ax = 0x63, /* MOV [SP + imm16], AX */
+    ldb_bx_disp = 0x64,    /* LDB AX, [BX + imm16]: zero-extended byte */
+    stb_bx_disp = 0x65,    /* STB [BX + imm16], AL */
 
 
     ste = 0x10,

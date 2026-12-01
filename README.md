@@ -165,6 +165,8 @@ MOV [0x1000], AX    ; Register to Memory (Direct)
 MOV AX, [BX]        ; Memory to Register (Indirect)
 LDBA                ; Zero-extend the byte at [BX] into AX, preserving flags
 STBA                ; Store AL to [BX] (Special Op)
+LDB AX, [BX+64]     ; Zero-extend the byte at BX + disp into AX, preserving flags
+STB [BX+0xffff], AL ; Store AL to BX + disp; the address wraps at 0xFFFF
 ```
 
 **Arithmetic & Logic**

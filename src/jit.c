@@ -159,7 +159,9 @@ jit_func jit_compile(VM *vm, uint16_t start_addr) {
                 break;
                 
             /* Flag-setting arithmetic and guest memory accesses use the interpreter. */
-            case ldba: /* MMU byte load runs in the interpreter. */
+            case ldba: /* MMU byte accesses run in the interpreter. */
+            case ldb_bx_disp:
+            case stb_bx_disp:
             default:
                 /* Fallback to interpreter for complex/unimplemented ops */
                 if (instructions_compiled == 0) {

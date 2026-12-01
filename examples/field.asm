@@ -24,76 +24,65 @@ start:
     INT 0x10
     MOV AX, 0x6000
 cell:
+    ; BX holds the cell address; the frame, mask and screen are fixed offsets from it.
     MOV [cursor], AX
     PUSH AX
     POP BX
-    LDBA
-    PUSH AX
-    SHR AX, 5
-    ADD AX, palette
-    PUSH AX
-    POP BX
-    LDBA
-    MOV [ink], AX
-    POP AX
+    LDB AX, [BX+0x1100]
+    CMP AX, 0
+    JNE flipped_cell
+    LDB AX, [BX]
     CMP AX, 128
-    JL paint
+    JL shade
 
     ; Trace the class-1 side of each crossing. Never wrap at row edges.
     MOV AX, [cursor]
     AND AX, 63
     CMP AX, 0
     JE east
-    MOV AX, [cursor]
-    SUB AX, 1
-    CALL probability
+    LDB AX, [BX+0xffff]
+    CMP AX, 128
     JL contour
 east:
     MOV AX, [cursor]
     AND AX, 63
     CMP AX, 63
     JE north
-    MOV AX, [cursor]
-    ADD AX, 1
-    CALL probability
+    LDB AX, [BX+1]
+    CMP AX, 128
     JL contour
 north:
     MOV AX, [cursor]
     CMP AX, 0x6040
     JL south
-    SUB AX, 64
-    CALL probability
+    LDB AX, [BX+0xffc0]
+    CMP AX, 128
     JL contour
 south:
     MOV AX, [cursor]
     CMP AX, 0x6fc0
     JL below
-    JMP paint
+    JMP shade
 below:
-    ADD AX, 64
-    CALL probability
+    LDB AX, [BX+64]
+    CMP AX, 128
     JL contour
-    JMP paint
+shade:
+    LDB AX, [BX]
+    SHR AX, 5
+    PUSH BX
+    PUSH AX
+    POP BX
+    LDB AX, [BX+palette]
+    POP BX
+    JMP store
 contour:
     MOV AX, 0xb6
-    MOV [ink], AX
-paint:
-    MOV AX, [cursor]
-    ADD AX, 0x1100
-    PUSH AX
-    POP BX
-    LDBA
-    CMP AX, 0
-    JE store
+    JMP store
+flipped_cell:
     MOV AX, 0xf4
-    MOV [ink], AX
 store:
-    MOV AX, [cursor]
-    ADD AX, 0x4000
-    PUSH AX
-    POP BX
-    MOV AX, [ink]
-    STBA
+    STB [BX+0x4000], AL
     MOV AX, [cursor]
     ADD AX, 1
     CMP AX, 0x7000
@@ -199,13 +188,6 @@ next_point:
     MOV AX, 0x0100
     INT 0x10
     HLT
-
-probability:
-    PUSH AX
-    POP BX
-    LDBA
-    CMP AX, 128
-    RET
 
 axial:
     MOV DX, axis_ink

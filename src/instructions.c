@@ -92,6 +92,13 @@ void __mov(VM *vm, Opcode opcode, Args a1) {
             /* MOV [SP + a1], AX */
             mmu_write16(vm, (uint16_t)(SP(vm) + a1), AX(vm));
             break;
+        case ldb_bx_disp:
+            /* Like LDBA, this leaves the flags alone. */
+            AX(vm) = mmu_read8(vm, (uint16_t)(BX(vm) + a1));
+            break;
+        case stb_bx_disp:
+            mmu_write8(vm, (uint16_t)(BX(vm) + a1), (uint8_t)(AX(vm) & 0xFF));
+            break;
             
         default: error(vm, ErrInstr); break;
     }
