@@ -158,6 +158,10 @@ data: DB 0xc8, 0xfe"""
                 again = self.disassemble([line for _, line in listing])[1]
                 self.assertEqual(again, memory)
         self.assertEqual(covered, opcodes)
+        # Bytes that are not opcodes list as data the assembler accepts back.
+        listing, memory = self.disassemble(["DB 0x00", "DB 0xFF", "DB 0x22", "HLT"])
+        self.assertEqual([line for _, line in listing], ["DB 0x00", "DB 0xFF", "DB 0x22", "HLT"])
+        self.assertEqual(memory[:4], bytes([0x00, 0xff, 0x22, 0x02]))
 
     def test_arithmetic_and_flags(self):
         for expression, value in [("ADD AX, 1", 0), ("SUB AX, 2", 65533),
