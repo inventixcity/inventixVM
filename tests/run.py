@@ -169,6 +169,40 @@ JMP fail""", "--max-instr", "50", "--stats", "stack.json")
                                  (retired, reason, 0))
                 self.assertGreaterEqual(data["wall_ms"], 0)
 
+    def test_profile(self):
+        profile, stats = self.work / "profile.json", self.work / "stats.json"
+        loop = """MOV AX, 3
+again: SUB AX, 1
+CALL check
+JNE again
+MOV AX, 0x4c00
+INT 0x21
+check: CMP AX, 0
+RET"""
+        # A budget of 7 stops the second pass after its SUB.
+        for args, expected in [
+            ([], {"MOV": 2, "SUB": 3, "CALL": 3, "CMP": 3, "RET": 3, "JNE": 3, "INT": 1}),
+            (["--max-instr", "7"], {"MOV": 1, "SUB": 2, "CALL": 1, "CMP": 1, "RET": 1, "JNE": 1}),
+            (["--jit"], {"MOV": 2, "SUB": 3, "CALL": 3, "CMP": 3, "RET": 3, "JNE": 3, "INT": 1}),
+        ]:
+            with self.subTest(args=args):
+                self.run_vm(loop, *args, "--profile", profile, "--stats", stats)
+                counts = json.loads(profile.read_text())
+                self.assertEqual({k: v for k, v in counts.items() if v}, expected)
+                self.assertEqual(sum(counts.values()),
+                                 json.loads(stats.read_text())["retired_instructions"])
+        # Every mnemonic is reported, and a faulting instruction does not retire.
+        self.run_vm("NOP\nPOP BX", "--profile", profile, expected=1)
+        counts = json.loads(profile.read_text())
+        self.assertEqual((counts["NOP"], counts["POP"], counts["HLT"]), (1, 0, 0))
+        self.assertEqual(sum(counts.values()), 1)
+        self.assertLessEqual({"LDB", "STB", "SHL", "STE", "CLL"}, counts.keys())
+        self.assertEqual(list(counts), sorted(counts))
+        self.run_vm("HLT", "--profile", self.work / "missing" / "profile.json", expected=1)
+        result = subprocess.run([VM, "--profile", profile], cwd=self.work, stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 1)
+
     def test_no_host_fs(self):
         target = self.work / "guest.dat"
         target.write_bytes(b"original")
@@ -199,12 +233,14 @@ path: DB "guest.dat", 0"""
 
     def render(self, payload):
         stats = self.work / "field.json"
+        profile = self.work / "profile.json"
         frames = self.work / "field.rgb"
         frames.unlink(missing_ok=True)  # --frames appends
         self.run_vm((ROOT / "examples/field.asm").read_text(), "--headless", "--no-host-fs",
                     "--load", "0x6000", payload, "--frames", frames,
-                    "--max-instr", "50000000", "--stats", stats)
+                    "--max-instr", "50000000", "--stats", stats, "--profile", profile)
         counts = json.loads(stats.read_text())
+        self.assertEqual(sum(json.loads(profile.read_text()).values()), counts["retired_instructions"])
         self.assertEqual((counts["exit_reason"], counts["presents"]), ("hlt", 1))
         self.assertTrue(0 < counts["retired_instructions"] < 50000000)
         raw = frames.read_bytes()

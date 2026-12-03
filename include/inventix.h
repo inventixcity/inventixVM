@@ -217,6 +217,7 @@ struct s_vm {
     bool budget_set;
     uint64_t max_instr;
     uint64_t retired;
+    uint64_t *profile; /* retirements per opcode byte, NULL unless profiling */
     bool faulted;
     const char *exit_reason;
     int exit_code;

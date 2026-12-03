@@ -156,6 +156,7 @@ void execute(VM *vm) {
     vm->exit_reason = "hlt";
     vm->exit_code = 0;
     vm->retired = 0;
+    if (vm->profile) iv_zero(vm->profile, 256 * sizeof(*vm->profile));
     vm->gpu.presents = 0;
     vm->last_tick = platform_ms();
     while (!vm->halted) {
@@ -193,7 +194,10 @@ void execute(VM *vm) {
         if (!size) { error(vm, ErrInstr); break; }
         IP(vm) += size;
         execinstr_op(vm, opcode);
-        if (!vm->faulted) vm->retired++;
+        if (!vm->faulted) {
+            vm->retired++;
+            if (vm->profile) vm->profile[opcode]++;
+        }
         if (!vm->halted) poll_devices(vm);
     }
 }
