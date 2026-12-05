@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -111,6 +112,56 @@ data: DB 0xc8, 0xfe"""
                            text=True, timeout=5)
         self.assertIn("> 0000: LDB  AX, [BX + 65535]", r.stdout)
         self.assertIn("  0003: STB  [BX + 64], AL", r.stdout)
+
+    # One source line per instruction form, written exactly as the debugger
+    # disassembles it.
+    ROUND_TRIP = [
+        "NOP", "HLT", "ADD  0x0001", "SUB  0x0002", "MUL  0x0003", "DIV  0x0004",
+        "AND  0x0005", "OR   0x0006", "XOR  0x0007", "NOT",
+        "MOV  AX, 0x1234", "MOV  BX, 0x0001", "MOV  CX, 0xFFFF", "MOV  DX, 0x00A0",
+        "MOV  SP, 0xFFFE", "MOV  [0x2000], AX", "MOV  [0x2002], BX", "MOV  [0x2004], DX",
+        "MOV_BA", "STBA", "LDBA", "MOV  AX, [0x2000]", "MOV  AL, [0x2001]",
+        "STE", "STG", "STL", "STH", "CLE", "CLG", "CLL", "CLH",
+        "PUSH AX", "PUSH BX", "PUSH CX", "PUSH DX", "PUSH 0x1234",
+        "POP  AX", "POP  BX", "POP  CX", "POP  DX",
+        "CMP  0x0009", "JMP  0x0010", "JE   0x0011", "JNE  0x0012", "JG   0x0013",
+        "JL   0x0014", "CALL 0x0015", "RET", "INT  0x0021", "SHL  AX, 3", "SHR  AX, 15",
+        "MOV  AX, [BX + 2]", "MOV  AX, [SP + 4]", "MOV  [BX + 6], AX",
+        "MOV  [SP + 65535], AX", "LDB  AX, [BX + 0]", "STB  [BX + 64], AL",
+    ]
+
+    def disassemble(self, lines):
+        """Assembles up to four lines and returns the debugger's listing and bytes."""
+        program = self.work / "listing.asm"
+        program.write_text("\n".join(lines) + "\n", encoding="ascii")
+        r = subprocess.run([VM, "--debug", program], input="m 0\nq\n", capture_output=True,
+                           text=True, timeout=5)
+        self.assertEqual(r.stderr, "")
+        listing, dump = r.stdout.split("Dump 0000:")
+        text = re.findall(r"^ [> ] ([0-9A-F]{4}): (.*)$", listing, re.M)
+        memory = bytes.fromhex("".join(re.findall(r"^  [0-9A-F]{4}: ((?:[0-9A-F]{2} ){16})",
+                                                  dump, re.M)))
+        return [(int(address, 16), line) for address, line in text][:len(lines)], memory
+
+    def test_disassembly_round_trip(self):
+        header = (ROOT / "include/inventix.h").read_text()
+        enum = re.search(r"enum e_opcode \{(.*?)\};", header, re.S).group(1)
+        opcodes = {int(v, 16) for v in re.findall(r"=\s*(0x[0-9A-Fa-f]+)", enum)}
+        covered = set()
+        for i in range(0, len(self.ROUND_TRIP), 4):
+            source = self.ROUND_TRIP[i:i + 4]
+            listing, memory = self.disassemble(source)
+            with self.subTest(source=source):
+                self.assertEqual([line for _, line in listing], source)
+                covered.update(memory[address] for address, _ in listing)
+                # The listing reassembles to the same bytes.
+                again = self.disassemble([line for _, line in listing])[1]
+                self.assertEqual(again, memory)
+        self.assertEqual(covered, opcodes)
+        # Bytes that are not opcodes list as data the assembler accepts back.
+        listing, memory = self.disassemble(["DB 0x00", "DB 0xFF", "DB 0x22", "HLT"])
+        self.assertEqual([line for _, line in listing], ["DB 0x00", "DB 0xFF", "DB 0x22", "HLT"])
+        self.assertEqual(memory[:4], bytes([0x00, 0xff, 0x22, 0x02]))
 
     def test_arithmetic_and_flags(self):
         for expression, value in [("ADD AX, 1", 0), ("SUB AX, 2", 65533),

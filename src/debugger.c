@@ -8,7 +8,7 @@ static int disassemble_at(VM *vm, uint16_t addr, char *buffer) {
     const char* mn = get_mnemonic(op);
     
     if (size == 0) {
-        sprintf(buffer, "DB %02Xh", op);
+        sprintf(buffer, "DB 0x%02X", op);
         return 1; 
     }
     
