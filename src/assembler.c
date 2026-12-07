@@ -218,9 +218,10 @@ static bool line(Assembly *a, char *s) {
     return !strcasecmp(s, "DB") ? data(a, args) : instruction(a, s, args);
 }
 
-int assemble(VM *vm, const char *source, uint16_t start_addr) {
+int assemble_quiet(VM *vm, const char *source, uint16_t start_addr, int *error_line) {
     Assembly a = {0};
     int size = -1;
+    if (error_line) *error_line = 0;
     a.bytes = malloc(sizeof(Memory));
     if (!a.bytes) return -1;
     for (int pass = 0; pass < 2; pass++) {
@@ -233,7 +234,7 @@ int assemble(VM *vm, const char *source, uint16_t start_addr) {
             char *next = strchr(s, '\n');
             if (next) *next++ = 0;
             if (!line(&a, s)) {
-                fprintf(stderr, "Assembly error on line %d\n", n);
+                if (error_line) *error_line = n;
                 free(copy);
                 goto done;
             }
@@ -246,5 +247,12 @@ int assemble(VM *vm, const char *source, uint16_t start_addr) {
     size = (int)(a.addr - start_addr);
 done:
     free(a.bytes);
+    return size;
+}
+
+int assemble(VM *vm, const char *source, uint16_t start_addr) {
+    int error_line = 0;
+    int size = assemble_quiet(vm, source, start_addr, &error_line);
+    if (error_line) fprintf(stderr, "Assembly error on line %d\n", error_line);
     return size;
 }

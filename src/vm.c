@@ -150,7 +150,7 @@ static void poll_devices(VM *vm) {
     mmu_write8(vm, 0x0060, key == EOF ? 0 : (uint8_t)key);
 }
 
-void execute(VM *vm) {
+void vm_begin(VM *vm) {
     vm->halted = false;
     vm->faulted = false;
     vm->exit_reason = "hlt";
@@ -159,11 +159,29 @@ void execute(VM *vm) {
     if (vm->profile) iv_zero(vm->profile, 256 * sizeof(*vm->profile));
     vm->gpu.presents = 0;
     vm->last_tick = platform_ms();
+}
+
+void vm_step(VM *vm) {
+    uint8_t opcode = mmu_read8(vm, IP(vm));
+    int size = map((Opcode)opcode);
+    if (!size) { error(vm, ErrInstr); return; }
+    IP(vm) += size;
+    execinstr_op(vm, opcode);
+    if (!vm->faulted) {
+        vm->retired++;
+        if (vm->profile) vm->profile[opcode]++;
+    }
+    if (!vm->halted) poll_devices(vm);
+}
+
+void execute(VM *vm) {
+    vm_begin(vm);
     while (!vm->halted) {
         if (vm->budget_set && vm->retired == vm->max_instr) {
             vm_stop(vm, "max_instr", 0);
             break;
         }
+#ifndef INVENTIX_NO_JIT
         if (vm->jit_enabled && !vm->mmu.enabled && !vm->debug_mode && !vm->bp_count) {
             JITContext *ctx = vm->jit_ctx;
             jit_func block = ctx->cache[IP(vm)];
@@ -174,8 +192,7 @@ void execute(VM *vm) {
                 continue;
             }
         }
-        uint8_t opcode = mmu_read8(vm, IP(vm));
-        int size = map((Opcode)opcode);
+#endif
         /* Debug Check */
         if (vm->debug_mode) {
             debugger_attach(vm);
@@ -191,14 +208,7 @@ void execute(VM *vm) {
         }
         
         if (vm->halted) break;
-        if (!size) { error(vm, ErrInstr); break; }
-        IP(vm) += size;
-        execinstr_op(vm, opcode);
-        if (!vm->faulted) {
-            vm->retired++;
-            if (vm->profile) vm->profile[opcode]++;
-        }
-        if (!vm->halted) poll_devices(vm);
+        vm_step(vm);
     }
 }
 

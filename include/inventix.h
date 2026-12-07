@@ -244,6 +244,10 @@ typedef struct s_vm VM;
 /* Function Prototypes */
 VM *virtualmachine(void);
 void execute(VM *vm);
+/* Resets run state (exit reason, counters) without touching registers or memory. */
+void vm_begin(VM *vm);
+/* Interprets one instruction at IP; faults and halts are reported through vm->halted. */
+void vm_step(VM *vm);
 void vm_stop(VM *vm, const char *reason, int code);
 /* Debugger */
 void debugger_attach(VM *vm);
@@ -270,6 +274,8 @@ Instruction *i1(Opcode op, Args a1);
 Instruction *i2(Opcode op, Args a1, Args a2);
 Program *create_program(VM *vm, ...);
 int assemble(VM *vm, const char *source, uint16_t start_addr);
+/* Like assemble, but reports the failing line through error_line instead of stderr. */
+int assemble_quiet(VM *vm, const char *source, uint16_t start_addr, int *error_line);
 char* load_file(const char* filename);
 
 /* Internal VM functions shared across modules */
