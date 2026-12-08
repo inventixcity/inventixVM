@@ -56,6 +56,29 @@ make
 make clean
 ```
 
+### WebAssembly
+`make wasm` builds the assembler and interpreter with Emscripten (tested with
+emsdk 4.0.9) into `build/wasm/inventix.mjs` and `inventix.wasm`. The JIT, host
+file access, the shell and the window are left out: file calls are denied and a
+blocking keyboard read ends the run. `make test-wasm` runs `tests/wasm.mjs` with
+Node, which renders `examples/field.asm` and checks it against the native golden
+frame.
+
+The module (`createInventix`) exports a small C API:
+
+| Function | Purpose |
+|----------|---------|
+| `ivm_reset()` | Start a fresh VM (0, or -1 when out of memory) |
+| `ivm_assemble(src)` | Assemble NUL-terminated source at 0; bytes written or -1 |
+| `ivm_error_line()` | 1-based line of the last assembly error, or 0 |
+| `ivm_load(addr, ptr, len)` | Copy bytes into memory, like `--load` (0 or -1) |
+| `ivm_run(budget)` | Interpret up to `budget` instructions; 1 once stopped, else 0 |
+| `ivm_step()` | Interpret one instruction |
+| `ivm_reg(i)` | AX, BX, CX, DX, SP, IP, FLAGS for `i` = 0..6 |
+| `ivm_framebuffer()` | Pointer to a 4096-byte copy of video memory at 0xA000 |
+| `ivm_retired()`, `ivm_presents()` | Retired instructions and presented frames |
+| `ivm_halted()`, `ivm_exit_reason()`, `ivm_exit_code()` | Why and how the run stopped |
+
 ---
 
 ##  Usage

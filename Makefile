@@ -21,7 +21,7 @@ TARGET = inventix$(EXE)
 SRC = $(filter-out src/platform_%.c,$(wildcard src/*.c)) $(PLATFORM)
 OBJ = $(SRC:.c=.o)
 
-.PHONY: all clean test
+.PHONY: all clean test wasm test-wasm
 all: $(TARGET)
 
 $(TARGET): $(OBJ)
@@ -33,7 +33,36 @@ $(TARGET): $(OBJ)
 test: $(TARGET)
 	$(PYTHON) tests/run.py
 
+# WebAssembly build: assembler and interpreter only. No JIT, host files,
+# shell or window; wasm/host.c supplies those services.
+EMCC = emcc
+NODE = node
+WASM_OUT = build/wasm/inventix.mjs
+WASM_SRC = $(addprefix src/,assembler.c graphics.c instructions.c interrupts.c mmu.c utils.c vm.c) \
+           wasm/api.c wasm/host.c
+WASM_FUNCS = ivm_reset ivm_assemble ivm_error_line ivm_load ivm_run ivm_step ivm_halted \
+             ivm_exit_code ivm_exit_reason ivm_reg ivm_retired ivm_presents ivm_framebuffer \
+             malloc free
+comma := ,
+empty :=
+space := $(empty) $(empty)
+WASM_EXPORTS = $(subst $(space),$(comma),$(strip $(addprefix _,$(WASM_FUNCS))))
+WASM_FLAGS = -O2 -std=c99 -Wall -Wextra -Iinclude -D_POSIX_C_SOURCE=200809L -DINVENTIX_NO_JIT \
+             -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=createInventix -sENVIRONMENT=web,node \
+             -sALLOW_MEMORY_GROWTH -sFILESYSTEM=0 -sEXPORTED_FUNCTIONS=$(WASM_EXPORTS) \
+             -sEXPORTED_RUNTIME_METHODS=HEAPU8,UTF8ToString,stringToNewUTF8
+
+wasm: $(WASM_OUT)
+
+$(WASM_OUT): $(WASM_SRC) $(wildcard include/*.h)
+	mkdir -p $(dir $@)
+	$(EMCC) $(WASM_FLAGS) $(WASM_SRC) -o $@
+
+test-wasm: $(WASM_OUT)
+	$(NODE) tests/wasm.mjs
+
 -include $(OBJ:.o=.d)
 
 clean:
 	$(RM) src/*.o src/*.d inventix inventix.exe
+	$(RM) -r build

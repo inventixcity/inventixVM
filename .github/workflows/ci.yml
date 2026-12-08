@@ -45,3 +45,22 @@ jobs:
       - uses: actions/checkout@v7
       - run: make
       - run: make test
+
+  wasm:
+    name: wasm / emscripten
+    runs-on: ubuntu-24.04
+    env:
+      EMSDK_VERSION: 4.0.9
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install emsdk ${{ env.EMSDK_VERSION }}
+        run: |
+          git clone --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+      - name: Build the WebAssembly module
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          make wasm
+      - run: node --version
+      - run: make test-wasm
