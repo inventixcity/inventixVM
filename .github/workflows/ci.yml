@@ -51,6 +51,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       EMSDK_VERSION: 4.0.9
+      PLAYWRIGHT_VERSION: 1.63.0
     steps:
       - uses: actions/checkout@v7
       - name: Install emsdk ${{ env.EMSDK_VERSION }}
@@ -64,3 +65,11 @@ jobs:
           make wasm
       - run: node --version
       - run: make test-wasm
+      - name: Install Playwright ${{ env.PLAYWRIGHT_VERSION }} and Chromium
+        run: |
+          npm install --no-save --no-package-lock "playwright@$PLAYWRIGHT_VERSION"
+          npx playwright install --with-deps chromium
+      - name: Test the playground in headless Chromium
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          make test-site
