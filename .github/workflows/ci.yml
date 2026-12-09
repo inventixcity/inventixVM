@@ -70,6 +70,9 @@ jobs:
           npm install --no-save --no-package-lock "playwright@$PLAYWRIGHT_VERSION"
           npx playwright install --with-deps chromium
       - name: Test the playground in headless Chromium
+        # emsdk_env.sh puts the emsdk root, which has a node/ directory, on
+        # PATH, so make would try to run that directory. Pass node explicitly.
         run: |
+          node_bin=$(command -v node)
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
-          make test-site
+          make test-site NODE="$node_bin"
