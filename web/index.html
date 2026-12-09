@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inventix VM playground</title>
+  <meta name="description" content="Edit, assemble and run Inventix VM programs in the browser.">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Inventix VM playground</h1>
+    <p>Edit the assembly, then run it on the interpreter compiled to WebAssembly.
+      The default program draws a classifier field from a bundled moons frame.</p>
+  </header>
+
+  <main>
+    <section class="editor" aria-label="Program">
+      <div class="toolbar" role="toolbar" aria-label="Controls">
+        <button id="run" type="button" disabled>Assemble and run</button>
+        <button id="step" type="button" disabled>Step</button>
+        <button id="reset" type="button" disabled>Reset</button>
+        <button id="share" type="button" disabled>Copy link</button>
+      </div>
+      <label class="option">
+        <input id="preload" type="checkbox" checked>
+        Load the moons frame at 0x6000
+      </label>
+      <label class="visually-hidden" for="source">Assembly source</label>
+      <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off"
+                wrap="off" rows="24"></textarea>
+      <p id="status" class="status" role="status" aria-live="polite">Loading the VM…</p>
+    </section>
+
+    <section class="machine" aria-label="Machine state">
+      <canvas id="screen" width="64" height="64" aria-label="64 by 64 framebuffer"></canvas>
+      <table class="registers">
+        <caption>Registers</caption>
+        <tbody id="registers"></tbody>
+      </table>
+      <dl class="counters">
+        <dt>Instructions</dt><dd id="retired">0</dd>
+        <dt>Frames presented</dt><dd id="presents">0</dd>
+        <dt>State</dt><dd id="state">idle</dd>
+      </dl>
+      <h2>Output</h2>
+      <pre id="output" class="output"></pre>
+    </section>
+  </main>
+
+  <footer>
+    <p><a href="https://github.com/inventixcity/inventixVM">Source on GitHub</a></p>
+  </footer>
+</body>
+</html>
