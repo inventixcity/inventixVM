@@ -51,7 +51,10 @@ test("malformed program links are rejected", () => {
   assert.equal(parseHash("#program=%%%").source, null);
 });
 
-test("the site bundle renders the golden frame under Node", async () => {
+// The deployed copy is only reachable over HTTP, which the browser tests cover.
+const bundleSkip = process.env.SITE_URL ? "SITE_URL is set; build/site is not used" : false;
+
+test("the site bundle renders the golden frame under Node", { skip: bundleSkip }, async () => {
   const { default: createInventix } = await import(new URL("build/site/inventix.mjs", root));
   const session = new Session(await createInventix({ print: () => {}, printErr: () => {} }));
   const source = readFileSync(new URL("build/site/field.asm", root), "utf8");
@@ -113,7 +116,7 @@ async function loadPlaywright() {
 
 let browser;
 let server;
-let siteUrl = process.env.SITE_URL;
+let siteUrl = process.env.SITE_URL && process.env.SITE_URL.replace(/\/?$/, "/");
 
 before(async () => {
   const { chromium } = await loadPlaywright();

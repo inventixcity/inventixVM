@@ -1,0 +1,87 @@
+name: pages
+
+# Publishes the browser playground (make site) to
+# https://inventixcity.github.io/inventixVM/ and checks the deployed copy.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  EMSDK_VERSION: 4.0.9
+  PLAYWRIGHT_VERSION: 1.63.0
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install emsdk ${{ env.EMSDK_VERSION }}
+        run: |
+          git clone --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
+      - name: Install Playwright ${{ env.PLAYWRIGHT_VERSION }} and Chromium
+        run: |
+          npm install --no-save --no-package-lock "playwright@$PLAYWRIGHT_VERSION"
+          npx playwright install --with-deps chromium
+      - name: Build and test the site
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          make site
+          make test-site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: build/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  check:
+    needs: deploy
+    runs-on: ubuntu-24.04
+    env:
+      SITE_URL: ${{ needs.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Playwright ${{ env.PLAYWRIGHT_VERSION }} and Chromium
+        run: |
+          npm install --no-save --no-package-lock "playwright@$PLAYWRIGHT_VERSION"
+          npx playwright install --with-deps chromium
+      - name: Wait for this commit's bundle to be served
+        run: |
+          files="index.html style.css app.js playground.js"
+          for attempt in $(seq 1 30); do
+            stale=""
+            for f in $files; do
+              expected=$(sha256sum "web/$f" | cut -d' ' -f1)
+              served=$(curl -fsSL "${SITE_URL%/}/$f?attempt=$attempt" | sha256sum | cut -d' ' -f1) || true
+              [ "$served" = "$expected" ] || stale="$stale $f"
+            done
+            [ -z "$stale" ] && exit 0
+            sleep 10
+          done
+          echo "the deployed site still serves an older copy of:$stale" >&2
+          exit 1
+      - name: Load the deployed page and check the golden frame
+        run: node tests/site.mjs

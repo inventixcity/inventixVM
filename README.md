@@ -79,6 +79,24 @@ The module (`createInventix`) exports a small C API:
 | `ivm_retired()`, `ivm_presents()` | Retired instructions and presented frames |
 | `ivm_halted()`, `ivm_exit_reason()`, `ivm_exit_code()` | Why and how the run stopped |
 
+### Browser playground
+The playground at https://inventixcity.github.io/inventixVM/ runs programs on
+the WebAssembly build: edit the assembly, then Assemble and run (or Ctrl+Enter),
+Step one instruction, or Reset. It shows the 64x64 framebuffer, the registers
+and flags, the instruction count and guest output. It opens `examples/field.asm`
+with the moons frame from `tests/fixtures/field.bin` preloaded at `0x6000`, so
+it draws the same golden frame as the native build. Edits are kept in the URL
+hash, so Copy link shares the program.
+
+`make site` copies `web/`, the module, `field.asm` and the moons frame into
+`build/site`; serve that directory over HTTP to try it locally (for example
+`python3 -m http.server -d build/site`). `make test-site` checks the bundle with
+Node and in headless Chromium through Playwright (`npm install --no-save
+playwright@1.63.0 && npx playwright install chromium`): the golden frame on the
+canvas, the layout at 360 px, stepping, assembly errors and shared links. The
+`pages` workflow deploys `build/site` from `main` and runs the same browser
+tests against the deployed URL.
+
 ---
 
 ##  Usage
