@@ -28,8 +28,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build with ASan and UBSan
-        run: make CC=clang CFLAGS="-O1 -g -std=c99 -Wall -Wextra $SAN" LDFLAGS="$SAN"
+        run: make CC=clang CFLAGS="-O1 -g -std=c99 -Wall -Wextra $SAN" LDFLAGS="$SAN" all sandbox
       - run: python3 tests/run.py
+      - run: python3 tests/sandbox.py build/sandbox
 
   windows:
     name: windows / mingw
@@ -76,3 +77,22 @@ jobs:
           node_bin=$(command -v node)
           source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
           make test-site NODE="$node_bin"
+
+  wasi:
+    name: wasi / wasmtime
+    runs-on: ubuntu-24.04
+    env:
+      WASI_SDK_VERSION: "25.0"
+      WASMTIME_VERSION: "29.0.1"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install wasi-sdk ${{ env.WASI_SDK_VERSION }} and wasmtime ${{ env.WASMTIME_VERSION }}
+        run: |
+          curl -fsSL "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION%%.*}/wasi-sdk-${WASI_SDK_VERSION}-x86_64-linux.tar.gz" | tar -xz -C "$RUNNER_TEMP"
+          curl -fsSL "https://github.com/bytecodealliance/wasmtime/releases/download/v${WASMTIME_VERSION}/wasmtime-v${WASMTIME_VERSION}-x86_64-linux.tar.xz" | tar -xJ -C "$RUNNER_TEMP"
+          echo "WASI_SDK=$RUNNER_TEMP/wasi-sdk-${WASI_SDK_VERSION}-x86_64-linux" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/wasmtime-v${WASMTIME_VERSION}-x86_64-linux" >> "$GITHUB_PATH"
+      - name: Build the sandbox module
+        run: make wasi WASI_SDK="$WASI_SDK"
+      - run: wasmtime --version
+      - run: make test-wasi WASI_SDK="$WASI_SDK"

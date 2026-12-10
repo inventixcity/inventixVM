@@ -18,10 +18,11 @@ CPPFLAGS += -D_POSIX_C_SOURCE=200809L
 endif
 
 TARGET = inventix$(EXE)
+SANDBOX = build/sandbox$(EXE)
 SRC = $(filter-out src/platform_%.c,$(wildcard src/*.c)) $(PLATFORM)
 OBJ = $(SRC:.c=.o)
 
-.PHONY: all clean test wasm test-wasm site test-site
+.PHONY: all clean test wasm test-wasm site test-site sandbox test-sandbox wasi test-wasi
 all: $(TARGET)
 
 $(TARGET): $(OBJ)
@@ -30,8 +31,45 @@ $(TARGET): $(OBJ)
 %.o: %.c
 	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
 
-test: $(TARGET)
+test: $(TARGET) $(SANDBOX)
 	$(PYTHON) tests/run.py
+	$(PYTHON) tests/sandbox.py $(SANDBOX)
+
+# Sandbox runner for untrusted programs (sandbox/main.c): assembler and
+# interpreter only, with sandbox/host.c in place of every host service.
+SANDBOX_CORE = $(addprefix src/,assembler.c graphics.c instructions.c interrupts.c mmu.c utils.c vm.c)
+SANDBOX_SRC = $(SANDBOX_CORE) sandbox/main.c sandbox/host.c
+SANDBOX_FIELD = build/gen/sandbox_field.h
+
+sandbox: $(SANDBOX)
+
+$(SANDBOX_FIELD): tests/fixtures/field.bin sandbox/bin2c.py
+	mkdir -p $(dir $@)
+	$(PYTHON) sandbox/bin2c.py tests/fixtures/field.bin sandbox_field $@
+
+$(SANDBOX): $(SANDBOX_SRC) $(SANDBOX_FIELD) $(wildcard include/*.h)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -DINVENTIX_NO_JIT -I$(dir $(SANDBOX_FIELD)) $(LDFLAGS) \
+		-o $@ $(SANDBOX_SRC)
+
+test-sandbox: $(SANDBOX)
+	$(PYTHON) tests/sandbox.py $(SANDBOX)
+
+# The sandbox as a WASI module, built with wasi-sdk and run under wasmtime
+# with no preopened directories, environment or network.
+WASI_SDK = /opt/wasi-sdk
+WASI_CC = $(WASI_SDK)/bin/clang --sysroot=$(WASI_SDK)/share/wasi-sysroot --target=wasm32-wasip1
+WASI_OUT = build/wasi/sandbox.wasm
+WASI_FLAGS = -O2 -std=c99 -Wall -Wextra -Iinclude -I$(dir $(SANDBOX_FIELD)) -DINVENTIX_NO_JIT
+WASMTIME = wasmtime
+
+wasi: $(WASI_OUT)
+
+$(WASI_OUT): $(SANDBOX_SRC) $(SANDBOX_FIELD) $(wildcard include/*.h)
+	mkdir -p $(dir $@)
+	$(WASI_CC) $(WASI_FLAGS) -o $@ $(SANDBOX_SRC)
+
+test-wasi: $(WASI_OUT)
+	$(PYTHON) tests/sandbox.py $(WASMTIME) run $(WASI_OUT)
 
 # WebAssembly build: assembler and interpreter only. No JIT, host files,
 # shell or window; wasm/host.c supplies those services.

@@ -232,6 +232,10 @@ struct s_vm {
     
     /* Subsystems */
     bool no_host_fs;
+    uint32_t denied_file_calls; /* file interrupts refused by no_host_fs since vm_begin */
+    /* Receives guest console output (INT 10h teletype, INT 21h print). When
+     * NULL, output goes to stdout along with host messages such as the exit line. */
+    void (*console)(struct s_vm *vm, const char *text, size_t length);
     FileHandle files[MAX_OPEN_FILES];
     GPU gpu;
 

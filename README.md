@@ -97,6 +97,58 @@ canvas, the layout at 360 px, stepping, assembly errors and shared links. The
 `pages` workflow deploys `build/site` from `main` and runs the same browser
 tests against the deployed URL.
 
+### Sandbox for untrusted programs
+The native binary is not safe for programs from strangers: file calls reach the
+host unless `--no-host-fs` is set, the JIT maps writable executable memory, and
+the assembler runs before any budget applies. `sandbox/main.c` is a separate
+entry point for that case. It reads at most 16 KiB of assembly from stdin,
+assembles it at address 0, runs it under an instruction budget, and writes to
+stdout exactly one 4096-byte frame (video memory at 0xA000 when the run ends,
+all zeros if it never started) followed by one JSON status line. Nothing else
+reaches stdout: guest text output is captured into the status line.
+
+```bash
+make wasi WASI_SDK=/path/to/wasi-sdk-25.0-x86_64-linux   # build/wasi/sandbox.wasm
+wasmtime run build/wasi/sandbox.wasm < program.asm > result.bin
+wasmtime run build/wasi/sandbox.wasm --field --max-instr 1000000 < examples/field.asm > field.bin
+```
+
+Run it exactly like this, without `--dir`, `--env` or network options, so the
+module has no preopened directories, environment or sockets. Its only imports
+are stdin/stdout, arguments and exit; it has no file, clock or random access
+(the test suite checks the import list). Time is virtual: the guest timer at
+0x0040 ticks every 16,000 instructions, so a run depends only on its input.
+`make sandbox` builds the same runner natively as `build/sandbox` for testing.
+
+Options: `--field` preloads the built-in classifier field
+(`tests/fixtures/field.bin`) at 0x6000; `--max-instr N` lowers the budget from
+the default 10,000,000 (at most 100,000,000).
+
+| Status | Meaning (exit status 1 unless `ok`) |
+|--------|---------|
+| `ok` | The program ran `HLT` or exited with INT 21h AH=4Ch (exit status 0) |
+| `budget_exceeded` | The instruction budget ran out |
+| `fault` | Illegal instruction or memory fault; see `exit_reason` |
+| `no_input` | The program waited for a key (INT 16h); there is no keyboard |
+| `assembly_error` | The source did not assemble; `error_line` is 1-based |
+| `input_too_large` | More than 16,384 bytes arrived on stdin; nothing ran |
+| `usage_error` | Unknown option or a budget outside 1..100,000,000 |
+| `input_error`, `out_of_memory` | stdin could not be read, or the VM could not be allocated |
+
+The status line also carries `exit_reason` and `exit_code` from the VM,
+`retired` instructions, `presents` (INT 10h AH=01h), `denied_file_calls` (file
+interrupts, which always fail with AX=5 and E set), and `output` (the first
+1024 bytes of guest console output, other control and non-ASCII bytes as
+`\u00XX`) and `output_truncated`:
+
+```json
+{"status":"ok","exit_reason":"hlt","exit_code":0,"retired":3,"presents":0,"denied_file_calls":0,"error_line":0,"output":"A","output_truncated":false}
+```
+
+`make test-sandbox` runs `tests/sandbox.py` against the native build and
+`make test-wasi` runs it under `wasmtime` (CI pins wasi-sdk 25.0 and wasmtime
+29.0.1).
+
 ---
 
 ##  Usage
