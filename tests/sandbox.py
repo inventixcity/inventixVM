@@ -19,6 +19,44 @@ MAX_SOURCE = 16384
 DEFAULT_BUDGET = 10_000_000
 
 
+def wasm_imports(path):
+    """Returns (module, name) for every function a WebAssembly binary imports."""
+    data = Path(path).read_bytes()
+
+    def leb(pos):
+        value = shift = 0
+        while True:
+            byte = data[pos]
+            pos += 1
+            value |= (byte & 0x7F) << shift
+            shift += 7
+            if byte < 0x80:
+                return value, pos
+
+    def name(pos):
+        length, pos = leb(pos)
+        return data[pos:pos + length].decode("utf-8"), pos + length
+
+    imports = []
+    pos = 8
+    while pos < len(data):
+        section = data[pos]
+        size, pos = leb(pos + 1)
+        end = pos + size
+        if section == 2:
+            count, cur = leb(pos)
+            for _ in range(count):
+                module, cur = name(cur)
+                field, cur = name(cur)
+                kind = data[cur]
+                if kind != 0:
+                    raise ValueError(f"unexpected import kind {kind} for {module}.{field}")
+                _, cur = leb(cur + 1)
+                imports.append((module, field))
+        pos = end
+    return imports
+
+
 class SandboxTests(unittest.TestCase):
     def run_sandbox(self, source, *args, expected="ok"):
         data = source if isinstance(source, bytes) else source.encode("ascii")
@@ -163,6 +201,19 @@ MOV AX, 0x0900
 INT 0x21
 HLT""")
         self.assertEqual(status["output"], '"\\\n\x01\xc8ok')
+
+    def test_module_imports_no_host_access(self):
+        modules = [a for a in RUNNER if a.endswith(".wasm")]
+        if not modules:
+            self.skipTest("the runner is not a WebAssembly module")
+        allowed = {"args_get", "args_sizes_get", "fd_close", "fd_fdstat_get", "fd_prestat_get",
+                   "fd_prestat_dir_name", "fd_read", "fd_seek", "fd_write", "proc_exit"}
+        imports = wasm_imports(modules[0])
+        self.assertTrue(imports)
+        for module, field in imports:
+            self.assertEqual(module, "wasi_snapshot_preview1")
+            # No path_open, clocks, environment, randomness or sockets.
+            self.assertIn(field, allowed)
 
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ TARGET = inventix$(EXE)
 SRC = $(filter-out src/platform_%.c,$(wildcard src/*.c)) $(PLATFORM)
 OBJ = $(SRC:.c=.o)
 
-.PHONY: all clean test wasm test-wasm sandbox test-sandbox
+.PHONY: all clean test wasm test-wasm sandbox test-sandbox wasi test-wasi
 all: $(TARGET)
 
 $(TARGET): $(OBJ)
@@ -53,6 +53,23 @@ $(SANDBOX): $(SANDBOX_SRC) $(SANDBOX_FIELD) $(wildcard include/*.h)
 
 test-sandbox: $(SANDBOX)
 	$(PYTHON) tests/sandbox.py $(SANDBOX)
+
+# The sandbox as a WASI module, built with wasi-sdk and run under wasmtime
+# with no preopened directories, environment or network.
+WASI_SDK = /opt/wasi-sdk
+WASI_CC = $(WASI_SDK)/bin/clang --sysroot=$(WASI_SDK)/share/wasi-sysroot --target=wasm32-wasip1
+WASI_OUT = build/wasi/sandbox.wasm
+WASI_FLAGS = -O2 -std=c99 -Wall -Wextra -Iinclude -I$(dir $(SANDBOX_FIELD)) -DINVENTIX_NO_JIT
+WASMTIME = wasmtime
+
+wasi: $(WASI_OUT)
+
+$(WASI_OUT): $(SANDBOX_SRC) $(SANDBOX_FIELD) $(wildcard include/*.h)
+	mkdir -p $(dir $@)
+	$(WASI_CC) $(WASI_FLAGS) -o $@ $(SANDBOX_SRC)
+
+test-wasi: $(WASI_OUT)
+	$(PYTHON) tests/sandbox.py $(WASMTIME) run $(WASI_OUT)
 
 # WebAssembly build: assembler and interpreter only. No JIT, host files,
 # shell or window; wasm/host.c supplies those services.
