@@ -156,6 +156,7 @@ void vm_begin(VM *vm) {
     vm->exit_reason = "hlt";
     vm->exit_code = 0;
     vm->retired = 0;
+    vm->denied_file_calls = 0;
     if (vm->profile) iv_zero(vm->profile, 256 * sizeof(*vm->profile));
     vm->gpu.presents = 0;
     vm->last_tick = platform_ms();

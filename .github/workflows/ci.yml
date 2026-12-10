@@ -28,8 +28,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Build with ASan and UBSan
-        run: make CC=clang CFLAGS="-O1 -g -std=c99 -Wall -Wextra $SAN" LDFLAGS="$SAN"
+        run: make CC=clang CFLAGS="-O1 -g -std=c99 -Wall -Wextra $SAN" LDFLAGS="$SAN" all sandbox
       - run: python3 tests/run.py
+      - run: python3 tests/sandbox.py build/sandbox
 
   windows:
     name: windows / mingw

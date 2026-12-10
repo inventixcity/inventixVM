@@ -2,6 +2,15 @@
 #include "../include/mmu.h"
 #include "platform.h"
 
+static void console_write(VM *vm, const char *text, size_t length) {
+    if (vm->console) {
+        vm->console(vm, text, length);
+        return;
+    }
+    fwrite(text, 1, length, stdout);
+    fflush(stdout);
+}
+
 /* Interrupts */
 void __int(VM *vm, Args a1) {
     /* a1 is interrupt number */
@@ -12,8 +21,8 @@ void __int(VM *vm, Args a1) {
                 uint8_t al = (AX(vm) & 0xFF);
                 
                 if (ah == 0x0E) { /* AH = 0x0E: Teletype output */
-                    putchar((char)al);
-                    fflush(stdout);
+                    char c = (char)al;
+                    console_write(vm, &c, 1);
                 }
                 else if (ah == 0x01) {
                     gpu_present(vm);
@@ -49,20 +58,24 @@ void __int(VM *vm, Args a1) {
                 uint8_t al = (AX(vm) & 0xFF);
                 
                 if (vm->no_host_fs && ah >= 0x3D && ah <= 0x40) {
+                    vm->denied_file_calls++;
                     SET_FLAG(vm, FLAG_E);
                     AX(vm) = VFS_ACCESS_DENIED;
                     break;
                 }
                 if (ah == 0x09) { /* AH = 0x09: Print string 0-terminated at DX */
                     uint16_t addr = DX(vm);
+                    char text[256];
+                    size_t n = 0;
                     char c;
                     while ((c = (char)mmu_read8(vm, addr++)) != 0) {
-                        putchar(c);
+                        text[n++] = c;
+                        if (n == sizeof(text)) { console_write(vm, text, n); n = 0; }
                     }
-                    fflush(stdout);
+                    console_write(vm, text, n);
                 } 
                 else if (ah == 0x4C) { /* AH = 0x4C: Exit with AL */
-                    printf("\nProgram exited with code %d\n", al);
+                    if (!vm->console) printf("\nProgram exited with code %d\n", al);
                     vm_stop(vm, "guest_exit", al);
                 }
                 /* --- VFS Calls --- */
