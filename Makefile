@@ -18,6 +18,7 @@ CPPFLAGS += -D_POSIX_C_SOURCE=200809L
 endif
 
 TARGET = inventix$(EXE)
+SANDBOX = build/sandbox$(EXE)
 SRC = $(filter-out src/platform_%.c,$(wildcard src/*.c)) $(PLATFORM)
 OBJ = $(SRC:.c=.o)
 
@@ -36,7 +37,6 @@ test: $(TARGET) $(SANDBOX)
 
 # Sandbox runner for untrusted programs (sandbox/main.c): assembler and
 # interpreter only, with sandbox/host.c in place of every host service.
-SANDBOX = build/sandbox$(EXE)
 SANDBOX_CORE = $(addprefix src/,assembler.c graphics.c instructions.c interrupts.c mmu.c utils.c vm.c)
 SANDBOX_SRC = $(SANDBOX_CORE) sandbox/main.c sandbox/host.c
 SANDBOX_FIELD = build/gen/sandbox_field.h
