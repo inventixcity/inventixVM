@@ -22,7 +22,7 @@ SANDBOX = build/sandbox$(EXE)
 SRC = $(filter-out src/platform_%.c,$(wildcard src/*.c)) $(PLATFORM)
 OBJ = $(SRC:.c=.o)
 
-.PHONY: all clean test wasm test-wasm sandbox test-sandbox wasi test-wasi
+.PHONY: all clean test wasm test-wasm site test-site sandbox test-sandbox wasi test-wasi
 all: $(TARGET)
 
 $(TARGET): $(OBJ)
@@ -98,6 +98,20 @@ $(WASM_OUT): $(WASM_SRC) $(wildcard include/*.h)
 
 test-wasm: $(WASM_OUT)
 	$(NODE) tests/wasm.mjs
+
+# Browser playground: the static files in web/, the WebAssembly build and
+# the default program with its moons frame, ready to serve from build/site.
+SITE_DIR = build/site
+site: $(WASM_OUT)
+	rm -rf $(SITE_DIR)
+	mkdir -p $(SITE_DIR)
+	cp web/index.html web/style.css web/app.js web/playground.js $(SITE_DIR)/
+	cp $(WASM_OUT) $(WASM_OUT:.mjs=.wasm) $(SITE_DIR)/
+	cp examples/field.asm tests/fixtures/field.bin $(SITE_DIR)/
+
+# Loads build/site (or SITE_URL) in headless Chromium through Playwright.
+test-site: site
+	$(NODE) tests/site.mjs
 
 -include $(OBJ:.o=.d)
 
