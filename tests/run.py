@@ -163,6 +163,19 @@ data: DB 0xc8, 0xfe"""
         self.assertEqual([line for _, line in listing], ["DB 0x00", "DB 0xFF", "DB 0x22", "HLT"])
         self.assertEqual(memory[:4], bytes([0x00, 0xff, 0x22, 0x02]))
 
+    def test_character_literal_operands(self):
+        # ',' and '+' inside a character literal are operands, not the
+        # separators between them (found by fuzz/vm.c).
+        cases = [("MOV [','], DX", "MOV  [0x002C], DX"), ("MOV AX, ['+']", "MOV  AX, [0x002B]"),
+                 ("MOV [BX+'+'], AX", "MOV  [BX + 43], AX"), ("STB [BX + ','], AL", "STB  [BX + 44], AL"),
+                 ("LDB AX, [BX+',']", "LDB  AX, [BX + 44]"), ("MOV AX, [SP+'+']", "MOV  AX, [SP + 43]"),
+                 ("CMP AX, ','", "CMP  0x002C"), ("PUSH ','", "PUSH 0x002C")]
+        for i in range(0, len(cases), 4):
+            source = [line for line, _ in cases[i:i + 4]]
+            with self.subTest(source=source):
+                listing, _ = self.disassemble(source)
+                self.assertEqual([line for _, line in listing], [want for _, want in cases[i:i + 4]])
+
     def test_arithmetic_and_flags(self):
         for expression, value in [("ADD AX, 1", 0), ("SUB AX, 2", 65533),
                                   ("MUL AX, 65535", 1), ("DIV AX, 255", 257),

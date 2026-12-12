@@ -86,13 +86,22 @@ static bool data(Assembly *a, char *s) {
     }
 }
 
+/* First `c` in s outside character literals, so ',' and '+' are operands there. */
+static char *unquoted(char *s, char c) {
+    for (; *s; s++) {
+        if (*s == '\'' && s[1] && s[2] == '\'') s += 2;
+        else if (*s == c) return s;
+    }
+    return NULL;
+}
+
 /* Decode direct and base-plus-displacement operands. */
 static bool memory(Assembly *a, char *s, int *base, uint16_t *v) {
     size_t n = strlen(s);
     if (n < 3 || s[0] != '[' || s[n-1] != ']') return false;
     s[n-1] = 0;
     s = trim(s+1);
-    char *plus = strchr(s, '+');
+    char *plus = unquoted(s, '+');
     if (plus) *plus++ = 0;
     s = trim(s);
     *base = reg(s);
@@ -149,7 +158,7 @@ static bool instruction(Assembly *a, char *mn, char *args) {
         return byte_out(a, op);
     }
 
-    char *second = *args == '\'' ? NULL : strchr(args, ',');
+    char *second = unquoted(args, ',');
     if (second) {
         *second++ = 0;
         second = trim(second);
