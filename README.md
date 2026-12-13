@@ -149,6 +149,27 @@ interrupts, which always fail with AX=5 and E set), and `output` (the first
 `make test-wasi` runs it under `wasmtime` (CI pins wasi-sdk 25.0 and wasmtime
 29.0.1).
 
+### Fuzzing
+
+Two libFuzzer harnesses in `fuzz/` cover the code that sees untrusted
+programs. `fuzz/assembler.c` assembles arbitrary bytes at three start
+addresses. `fuzz/vm.c` runs its input as a program if it assembles, and
+otherwise reads the bytes as choices for a generator that writes well-formed
+programs (every instruction form, labels and jumps, data, and interrupts,
+including `INT 0xFF`), then runs it the way the sandbox does with a budget of
+4,096 instructions. Both are built with clang and ASan/UBSan:
+
+```bash
+make fuzz FUZZ_TIME=600        # each harness for 10 minutes
+make fuzz-regressions          # replay saved crash inputs only
+```
+
+Seeds come from `examples/` and the programs in `tests/` (`fuzz/seeds.py`).
+New corpus entries go to `build/fuzz/corpus/`, and crash inputs to
+`build/fuzz/<harness>-crash-*`. Every fixed crash keeps its input in
+`fuzz/regressions/` and a test in `tests/`. CI fuzzes each harness for two
+minutes on every pull request.
+
 ---
 
 ##  Usage

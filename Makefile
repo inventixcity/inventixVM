@@ -22,7 +22,8 @@ SANDBOX = build/sandbox$(EXE)
 SRC = $(filter-out src/platform_%.c,$(wildcard src/*.c)) $(PLATFORM)
 OBJ = $(SRC:.c=.o)
 
-.PHONY: all clean test wasm test-wasm site test-site sandbox test-sandbox wasi test-wasi
+.PHONY: all clean test wasm test-wasm site test-site sandbox test-sandbox wasi test-wasi \
+        fuzz-build fuzz fuzz-regressions
 all: $(TARGET)
 
 $(TARGET): $(OBJ)
@@ -112,6 +113,41 @@ site: $(WASM_OUT)
 # Loads build/site (or SITE_URL) in headless Chromium through Playwright.
 test-site: site
 	$(NODE) tests/site.mjs
+
+# libFuzzer harnesses (clang only): fuzz/assembler.c feeds source text to
+# the assembler, fuzz/vm.c runs programs with a small instruction budget.
+# `make fuzz` runs each for FUZZ_TIME seconds, starting from seeds taken
+# from examples/ and the test programs plus whatever earlier runs found.
+FUZZ_CC = clang
+FUZZ_FLAGS = -g -O1 -std=c99 -Wall -Wextra -DINVENTIX_NO_JIT \
+             -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all
+FUZZ_SRC = $(SANDBOX_CORE) sandbox/host.c
+FUZZ_TARGETS = assembler vm
+FUZZ_BINS = $(addprefix build/fuzz/,$(FUZZ_TARGETS))
+FUZZ_TIME = 60
+
+fuzz-build: $(FUZZ_BINS)
+
+build/fuzz/%: fuzz/%.c $(FUZZ_SRC) $(wildcard include/*.h)
+	mkdir -p $(dir $@)
+	$(FUZZ_CC) $(CPPFLAGS) $(FUZZ_FLAGS) -o $@ $< $(FUZZ_SRC)
+
+build/fuzz/seeds: fuzz/seeds.py $(wildcard examples/*.asm *.asm tests/*.py)
+	rm -rf $@
+	$(PYTHON) fuzz/seeds.py $@
+
+fuzz: $(FUZZ_BINS) build/fuzz/seeds fuzz-regressions
+	for t in $(FUZZ_TARGETS); do \
+		mkdir -p build/fuzz/corpus/$$t && \
+		build/fuzz/$$t -max_total_time=$(FUZZ_TIME) -timeout=10 \
+			-dict=fuzz/asm.dict -close_fd_mask=3 -artifact_prefix=build/fuzz/$$t- \
+			build/fuzz/corpus/$$t build/fuzz/seeds $(sort $(dir $(FUZZ_REGRESSIONS))) || exit 1; \
+	done
+
+# Replays every saved crash input through both harnesses.
+FUZZ_REGRESSIONS = $(wildcard fuzz/regressions/*)
+fuzz-regressions: $(FUZZ_BINS)
+	$(if $(FUZZ_REGRESSIONS),for t in $(FUZZ_TARGETS); do build/fuzz/$$t $(FUZZ_REGRESSIONS) || exit 1; done)
 
 -include $(OBJ:.o=.d)
 
